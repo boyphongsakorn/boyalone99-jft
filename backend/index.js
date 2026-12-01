@@ -23,7 +23,10 @@ const pool = mysql.createPool({
   database: process.env.DB_NAME || 'boyalone99_community',
   waitForConnections: true,
   connectionLimit: 10,
-  queueLimit: 0
+  queueLimit: 0,
+  // Keep pooled connections open — avoids ECONNRESET on idle connections
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 10000,
 });
 
 const ADMIN_JWT_SECRET = process.env.ADMIN_JWT_SECRET || crypto.randomBytes(32).toString('hex');
@@ -38,31 +41,48 @@ function buildAvatarUrl(userId, storedAvatar) {
 
 // Startup migration — add missing columns for DBs created before they existed
 // (runs once at boot so admin PUT/POST and GET /rewards never 500 on first use)
+// Retries until the DB accepts connections (docker db may start after backend).
 (async () => {
-  const backfill = async (sql) => {
-    try { await pool.query(sql); } catch (e) {
-      if (e.code !== 'ER_DUP_FIELDNAME') console.error('Migration warning:', e.sqlMessage || e.message);
-    }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const runBackfills = async () => {
+    const backfill = async (sql) => {
+      try { await pool.query(sql); } catch (e) {
+        if (e.code !== 'ER_DUP_FIELDNAME') console.error('Migration warning:', e.sqlMessage || e.message);
+      }
+    };
+    await backfill("ALTER TABLE rewards ADD COLUMN contact_type VARCHAR(50) NULL");
+    await backfill("ALTER TABLE rewards ADD COLUMN claimable TINYINT(1) NOT NULL DEFAULT 1");
+    await backfill("ALTER TABLE rewards ADD COLUMN one_per_user TINYINT(1) NOT NULL DEFAULT 0");
+    await backfill("ALTER TABLE rewards ADD COLUMN sort_order INT NOT NULL DEFAULT 0");
+    await backfill("ALTER TABLE users ADD COLUMN warframe_ign VARCHAR(255) NULL");
+    await backfill("ALTER TABLE users ADD COLUMN disabled TINYINT(1) NOT NULL DEFAULT 0");
+    await backfill("ALTER TABLE users ADD COLUMN google_sub VARCHAR(255) NULL");
+    await backfill("ALTER TABLE users ADD COLUMN google_email VARCHAR(255) NULL");
+    await backfill(`CREATE TABLE IF NOT EXISTS sso_clients (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(255) NOT NULL,
+      redirect_uri VARCHAR(1024) NOT NULL,
+      enabled TINYINT(1) NOT NULL DEFAULT 1,
+      providers VARCHAR(255) NOT NULL DEFAULT 'discord,twitch,youtube',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_sso_redirect (redirect_uri(255))
+    )`);
+    // Existing tables created before per-site provider control existed
+    await backfill("ALTER TABLE sso_clients ADD COLUMN providers VARCHAR(255) NOT NULL DEFAULT 'discord,twitch,youtube'");
   };
-  await backfill("ALTER TABLE rewards ADD COLUMN contact_type VARCHAR(50) NULL");
-  await backfill("ALTER TABLE rewards ADD COLUMN claimable TINYINT(1) NOT NULL DEFAULT 1");
-  await backfill("ALTER TABLE rewards ADD COLUMN one_per_user TINYINT(1) NOT NULL DEFAULT 0");
-  await backfill("ALTER TABLE rewards ADD COLUMN sort_order INT NOT NULL DEFAULT 0");
-  await backfill("ALTER TABLE users ADD COLUMN warframe_ign VARCHAR(255) NULL");
-  await backfill("ALTER TABLE users ADD COLUMN disabled TINYINT(1) NOT NULL DEFAULT 0");
-  await backfill("ALTER TABLE users ADD COLUMN google_sub VARCHAR(255) NULL");
-  await backfill("ALTER TABLE users ADD COLUMN google_email VARCHAR(255) NULL");
-  await backfill(`CREATE TABLE IF NOT EXISTS sso_clients (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    redirect_uri VARCHAR(1024) NOT NULL,
-    enabled TINYINT(1) NOT NULL DEFAULT 1,
-    providers VARCHAR(255) NOT NULL DEFAULT 'discord,twitch,youtube',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_sso_redirect (redirect_uri(255))
-  )`);
-  // Existing tables created before per-site provider control existed
-  await backfill("ALTER TABLE sso_clients ADD COLUMN providers VARCHAR(255) NOT NULL DEFAULT 'discord,twitch,youtube'");
+  // Probe with a cheap query; retry until DB is reachable, then migrate
+  for (let attempt = 1; attempt <= 30; attempt++) {
+    try {
+      await pool.query('SELECT 1');
+      await runBackfills();
+      console.log('✅ DB migrations applied');
+      return;
+    } catch (e) {
+      if (attempt === 1) console.error(`DB not ready (${e.code || e.message}) — retrying every 2s…`);
+      await sleep(2000);
+    }
+  }
+  console.error('DB unreachable after 60s — migrations skipped, API queries may fail until DB is up');
 })();
 
 // Middleware to check Admin Auth
@@ -84,27 +104,11 @@ app.get('/health', (req, res) => {
 });
 
 // Get all rewards from Database (admin sees all via same list; frontend filters disabled)
+// Columns are backfilled once at startup (migration block above) — never run
+// ALTER TABLE per request: DDL takes metadata locks and concurrent requests
+// exhaust the pool → timeouts with no response.
 app.get('/rewards', async (req, res) => {
   try {
-    // Backfill for DBs created before the enabled / contact_type / claimable / one_per_user / sort_order columns existed
-    await pool.query('ALTER TABLE rewards ADD COLUMN IF NOT EXISTS enabled TINYINT(1) NOT NULL DEFAULT 1').catch(() => {});
-    await pool.query('ALTER TABLE rewards ADD COLUMN IF NOT EXISTS claimable TINYINT(1) NOT NULL DEFAULT 1').catch(() => {});
-    await pool.query('ALTER TABLE rewards ADD COLUMN IF NOT EXISTS one_per_user TINYINT(1) NOT NULL DEFAULT 0').catch(() => {});
-    await pool.query('ALTER TABLE rewards ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0').catch(() => {});
-    await pool.query("ALTER TABLE rewards ADD COLUMN IF NOT EXISTS contact_type VARCHAR(50) NULL").catch(() => {});
-    // Fallback for MySQL (no IF NOT EXISTS support) — ignore duplicate-column error
-    await pool.query("ALTER TABLE rewards ADD COLUMN contact_type VARCHAR(50) NULL").catch((e) => {
-      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
-    });
-    await pool.query("ALTER TABLE rewards ADD COLUMN claimable TINYINT(1) NOT NULL DEFAULT 1").catch((e) => {
-      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
-    });
-    await pool.query("ALTER TABLE rewards ADD COLUMN one_per_user TINYINT(1) NOT NULL DEFAULT 0").catch((e) => {
-      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
-    });
-    await pool.query("ALTER TABLE rewards ADD COLUMN sort_order INT NOT NULL DEFAULT 0").catch((e) => {
-      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
-    });
     const [rows] = await pool.query('SELECT *, (enabled <> 0) AS enabled, (claimable <> 0) AS claimable, (one_per_user <> 0) AS one_per_user FROM rewards ORDER BY sort_order ASC, id ASC');
     res.json(rows);
   } catch (error) {
@@ -169,9 +173,6 @@ const normalizeProviders = (raw) => {
 
 app.get('/admin/sso/clients', checkAdminAuth, async (req, res) => {
   try {
-    await pool.query("ALTER TABLE sso_clients ADD COLUMN providers VARCHAR(255) NOT NULL DEFAULT 'discord,twitch,youtube'").catch((e) => {
-      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
-    });
     const [rows] = await pool.query('SELECT * FROM sso_clients ORDER BY name ASC');
     res.json(rows.map((r) => ({ ...r, providers: normalizeProviders(r.providers) ?? [...SSO_PROVIDERS] })));
   } catch (error) {
@@ -184,9 +185,6 @@ app.post('/admin/sso/clients', checkAdminAuth, async (req, res) => {
   try {
     const { name, redirect_uri } = req.body;
     if (!name || !redirect_uri) return res.status(400).json({ error: 'name and redirect_uri required' });
-    await pool.query("ALTER TABLE sso_clients ADD COLUMN providers VARCHAR(255) NOT NULL DEFAULT 'discord,twitch,youtube'").catch((e) => {
-      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
-    });
     const providers = normalizeProviders(req.body.providers);
     const providerValue = (providers ?? [...SSO_PROVIDERS]).join(',');
     const [result] = await pool.query(
@@ -329,9 +327,6 @@ app.post('/redeem', async (req, res) => {
 // List all users
 app.get('/admin/users', checkAdminAuth, async (req, res) => {
   try {
-    await pool.query("ALTER TABLE users ADD COLUMN disabled TINYINT(1) NOT NULL DEFAULT 0").catch((e) => {
-      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
-    });
     const [rows] = await pool.query(
       'SELECT id, username, email, avatar, alone_coin, (disabled <> 0) AS disabled, created_at FROM users ORDER BY created_at DESC'
     );
@@ -345,9 +340,6 @@ app.get('/admin/users', checkAdminAuth, async (req, res) => {
 // Enable/disable user
 app.put('/admin/users/:id/disabled', checkAdminAuth, async (req, res) => {
   try {
-    await pool.query("ALTER TABLE users ADD COLUMN disabled TINYINT(1) NOT NULL DEFAULT 0").catch((e) => {
-      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
-    });
     const id = decodeURIComponent(req.params.id);
     const { disabled } = req.body;
     const flag = disabled === true || disabled === 1 || disabled === '1' ? 1 : 0;
@@ -379,7 +371,6 @@ app.get('/sso/verify', async (req, res) => {
   try {
     const { redirect_uri } = req.query;
     if (!redirect_uri) return res.status(403).json({ allowed: false, error: 'redirect_uri required' });
-    await pool.query("ALTER TABLE sso_clients ADD COLUMN providers VARCHAR(255) NOT NULL DEFAULT 'discord,twitch,youtube'").catch(() => {});
     const [rows] = await pool.query(
       'SELECT id, name, providers FROM sso_clients WHERE redirect_uri = ? AND enabled = 1',
       [String(redirect_uri)]
@@ -425,9 +416,6 @@ app.post('/admin/rewards', checkAdminAuth, async (req, res) => {
   try {
     const { title, description, cost, accent, icon, stock, enabled, claimable, one_per_user, contact_type } = req.body;
     if (!title || cost === undefined) return res.status(400).json({ error: 'title and cost required' });
-    await pool.query("ALTER TABLE rewards ADD COLUMN sort_order INT NOT NULL DEFAULT 0").catch((e) => {
-      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
-    });
     const [maxRow] = await pool.query('SELECT COALESCE(MAX(sort_order), -1) + 1 AS nextOrder FROM rewards');
     const [result] = await pool.query(
       'INSERT INTO rewards (title, description, cost, accent, icon, stock, enabled, claimable, one_per_user, sort_order, contact_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -447,11 +435,6 @@ app.put('/admin/rewards/reorder', checkAdminAuth, async (req, res) => {
   try {
     const { order } = req.body;
     if (!Array.isArray(order)) return res.status(400).json({ error: 'order must be an array of ids' });
-
-    // Ensure column exists (safe backfill)
-    await pool.query("ALTER TABLE rewards ADD COLUMN sort_order INT NOT NULL DEFAULT 0").catch((e) => {
-      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
-    });
 
     // Use a transaction to ensure all orders are updated together
     const conn = await pool.getConnection();
@@ -808,15 +791,6 @@ app.get('/users/:id/redemptions', async (req, res) => {
 app.get('/users/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    await pool.query("ALTER TABLE users ADD COLUMN warframe_ign VARCHAR(255) NULL").catch((e) => {
-      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
-    });
-    await pool.query("ALTER TABLE users ADD COLUMN google_sub VARCHAR(255) NULL").catch((e) => {
-      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
-    });
-    await pool.query("ALTER TABLE users ADD COLUMN google_email VARCHAR(255) NULL").catch((e) => {
-      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
-    });
     const [rows] = await pool.query(
       'SELECT id, username, email, avatar, alone_coin, epic_username, warframe_ign, twitch_id, twitch_username, google_sub, google_email FROM users WHERE id = ?',
       [id]
@@ -835,15 +809,6 @@ app.put('/users/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const { email, epic_username, warframe_ign } = req.body;
-    await pool.query("ALTER TABLE users ADD COLUMN warframe_ign VARCHAR(255) NULL").catch((e) => {
-      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
-    });
-    await pool.query("ALTER TABLE users ADD COLUMN google_sub VARCHAR(255) NULL").catch((e) => {
-      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
-    });
-    await pool.query("ALTER TABLE users ADD COLUMN google_email VARCHAR(255) NULL").catch((e) => {
-      if (e.code !== 'ER_DUP_FIELDNAME') throw e;
-    });
     await pool.query('UPDATE users SET email = ?, epic_username = ?, warframe_ign = ? WHERE id = ?', [
       email || null,
       epic_username || null,
