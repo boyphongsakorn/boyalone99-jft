@@ -119,4 +119,20 @@
     <span>Made with care for the BoyAlone99 community.</span>
     <span>v1.0</span>
   </footer>
+
+  @if (contactPrompt(); as prompt) {
+    <div class="modal-backdrop" (click)="closeContactPrompt()">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="contact-modal-title" (click)="$event.stopPropagation()">
+        <button type="button" class="modal-close" (click)="closeContactPrompt()" aria-label="Close">✕</button>
+        <span class="modal-icon" aria-hidden="true">⚠</span>
+        <h2 id="contact-modal-title">ต้องใช้ {{ contactLabel(prompt.type) }}</h2>
+        <p class="modal-reward">「{{ prompt.rewardTitle }}」</p>
+        <p class="modal-copy">{{ contactAdvice(prompt.type) }}</p>
+        <div class="modal-actions">
+          <button type="button" class="modal-btn primary" (click)="gotoProfile()">ไปหน้าโปรไฟล์ &#8599;</button>
+          <button type="button" class="modal-btn" (click)="closeContactPrompt()">ปิด</button>
+        </div>
+      </div>
+    </div>
+  }
 </main>

@@ -37,6 +37,7 @@ export class Rewards implements OnInit {
   protected readonly profileEpic = signal<string | null>(null);
   protected readonly profileWarframe = signal<string | null>(null);
   protected readonly claimedIds = signal<Set<number>>(new Set());
+  protected readonly contactPrompt = signal<{ rewardTitle: string; type: 'email' | 'epic_id' | 'warframe_ign' } | null>(null);
 
   constructor(private http: HttpClient, private router: Router) {
     if (typeof window !== 'undefined') {
@@ -226,15 +227,15 @@ export class Rewards implements OnInit {
         this.profileEpic.set(profile?.epic_username || null);
         this.profileWarframe.set(profile?.warframe_ign || null);
         if (reward.contact_type === 'email' && !profile?.email) {
-          this.notice.set('⚠ รางวัลนี้ต้องใช้ Email — กรุณาเพิ่ม Email ในหน้า My Profile ก่อนแลก');
+          this.contactPrompt.set({ rewardTitle: reward.title, type: 'email' });
           return;
         }
         if (reward.contact_type === 'epic_id' && !profile?.epic_username) {
-          this.notice.set('⚠ รางวัลนี้ต้องใช้ Epic Games ID — กรุณาเพิ่ม Epic ID ในหน้า My Profile และแอด BoyAlone99 เป็นเพื่อนใน Epic Games');
+          this.contactPrompt.set({ rewardTitle: reward.title, type: 'epic_id' });
           return;
         }
         if (reward.contact_type === 'warframe_ign' && !profile?.warframe_ign) {
-          this.notice.set('⚠ รางวัลนี้ต้องใช้ Warframe IGN — กรุณาเพิ่มชื่อในเกมในหน้า My Profile ก่อนแลก');
+          this.contactPrompt.set({ rewardTitle: reward.title, type: 'warframe_ign' });
           return;
         }
       } catch (e) {
@@ -259,6 +260,27 @@ export class Rewards implements OnInit {
     } catch (e: any) {
       this.notice.set(e?.error?.error || 'การแลกรางวัลล้มเหลว');
     }
+  }
+
+  protected closeContactPrompt(): void {
+    this.contactPrompt.set(null);
+  }
+
+  protected gotoProfile(): void {
+    this.contactPrompt.set(null);
+    this.router.navigateByUrl('/profile');
+  }
+
+  protected contactLabel(type: 'email' | 'epic_id' | 'warframe_ign'): string {
+    if (type === 'email') return 'Email';
+    if (type === 'epic_id') return 'Epic Games ID';
+    return 'Warframe IGN';
+  }
+
+  protected contactAdvice(type: 'email' | 'epic_id' | 'warframe_ign'): string {
+    if (type === 'email') return 'รางวัลนี้จะส่งผ่าน Email — กรุณาเพิ่ม Email ในโปรไฟล์ก่อนแลกรับ';
+    if (type === 'epic_id') return 'รางวัลนี้จะส่งผ่าน Epic Games — กรุณาเพิ่ม Epic ID และแอด BoyAlone99 เป็นเพื่อนล่วงหน้า 3 วัน';
+    return 'รางวัลนี้จะส่งผ่านในเกม Warframe — กรุณาเพิ่มชื่อในเกม (IGN) ในโปรไฟล์ก่อนแลกรับ';
   }
 
   protected logout(): void {
