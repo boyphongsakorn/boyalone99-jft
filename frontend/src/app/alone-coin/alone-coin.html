@@ -44,7 +44,7 @@
             @if (!isLoggedIn()) {
               <a class="claim-btn" routerLink="/login">ล็อกอินเพื่อรับ</a>
             } @else {
-              <a class="claim-btn" [href]="twitchChatUrl()" target="_blank" rel="noopener">💬 เปิด Twitch Chat</a>
+              <button type="button" class="claim-btn" (click)="openTwitchChat()">💬 เปิด Twitch Chat</button>
               <button type="button" class="claim-btn primary" (click)="claimChannelPoints()" [disabled]="!channelRedeemable() || checking()">
                 {{ channelPending() > 0 ? 'รับ AC (มี ' + channelPending() + ' รางวัลรอรับ)' : 'รับ AC (Channel Points)' }}
               </button>

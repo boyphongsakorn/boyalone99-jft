@@ -29,6 +29,8 @@ export class AloneCoin implements OnInit {
   protected readonly subClaimed = signal(false);
   protected readonly subUrl = signal('https://www.twitch.tv/subs/boyalone99');
   protected readonly subMonths = signal(0);
+  // Twitch chat popup handle — reused instead of spawning tabs
+  private chatPopup: Window | null = null;
   protected readonly subNextAmount = signal(200);
   protected readonly subBase = signal(200);
   protected readonly subTenure = signal(1);
@@ -88,6 +90,18 @@ export class AloneCoin implements OnInit {
   protected async followAndCheckYoutube(): Promise<void> {
     if (typeof window !== 'undefined') window.open(this.youtubeUrl(), '_blank', 'noopener');
     await this.checkYoutube();
+  }
+
+  /** Open Twitch chat in a popup window (OBS-friendly), reuse if already open. */
+  protected openTwitchChat(): void {
+    if (typeof window === 'undefined') return;
+    const features = 'popup=yes,width=400,height=640,left=120,top=80,resizable=yes,scrollbars=yes';
+    const existing = this.chatPopup;
+    if (existing && !existing.closed) {
+      existing.focus();
+      return;
+    }
+    this.chatPopup = window.open(this.twitchChatUrl(), 'twitch_chat_boyalone99', features);
   }
 
   private async refreshStatus(): Promise<void> {
