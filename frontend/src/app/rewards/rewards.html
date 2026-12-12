@@ -75,7 +75,7 @@
         <article class="reward-card" [class]="reward.accent">
           <div class="reward-art" aria-hidden="true">{{ reward.icon }}</div>
           <div class="reward-content">
-            <h3>{{ reward.title }}</h3>
+            <h3><a class="reward-title-link" [routerLink]="['/reward', reward.id]">{{ reward.title }}</a></h3>
             <p>{{ reward.description }}</p>
             <div class="contact-warnings">
               @if (missingEmail(reward)) {
@@ -92,6 +92,7 @@
               }
             </div>
             <span class="stock-count">เหลือ {{ reward.stock }}</span>
+            <a class="detail-link" [routerLink]="['/reward', reward.id]">ดูรายละเอียด <span aria-hidden="true">↗</span></a>
           </div>
           <div class="reward-action">
             <span class="cost"><b>{{ reward.cost | number }}</b> AC</span>

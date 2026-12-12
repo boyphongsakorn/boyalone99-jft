@@ -125,6 +125,10 @@ h1 em { color: var(--coral); font-style: normal; }
 .gold { background: #f3e9c9; color: #92752c; }
 .reward-content { flex: 1; }
 .reward-content h3 { font-size: 1.02rem; line-height: 1.15; margin: 0 0 10px; }
+.reward-title-link { color: inherit; text-decoration: none; }
+.reward-title-link:hover { color: var(--coral); text-decoration: underline; text-underline-offset: 3px; }
+.detail-link { color: var(--ink); display: inline-block; font-size: 0.68rem; margin-top: 6px; text-decoration-color: #e0b44f; text-underline-offset: 3px; }
+.detail-link:hover { color: var(--coral); }
 .reward-content p { color: var(--muted); font-size: 0.76rem; line-height: 1.55; margin: 0; }
 .contact-warnings { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .warning-badge { 

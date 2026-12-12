@@ -1,0 +1,519 @@
+import {
+  Component,
+  DestroyRef,
+  DOCUMENT,
+  ElementRef,
+  OnInit,
+  PLATFORM_ID,
+  REQUEST,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { DecimalPipe, isPlatformBrowser } from '@angular/common';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { HttpClient } from '@angular/common/http';
+import { Meta, Title } from '@angular/platform-browser';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { firstValueFrom } from 'rxjs';
+import { environment } from '../../environments/environment';
+import { Reward } from './reward-data';
+
+interface UserProfile {
+  readonly id?: string | number;
+  readonly email?: string | null;
+  readonly epic_username?: string | null;
+  readonly warframe_ign?: string | null;
+}
+
+interface BalanceResponse {
+  readonly balance?: number;
+}
+
+interface ClaimResponse {
+  readonly balance?: number;
+}
+
+interface RedemptionRow {
+  readonly reward_id?: number | string;
+}
+
+interface SettingsResponse {
+  readonly claim_enabled?: boolean;
+}
+
+type ContactType = 'email' | 'epic_id' | 'warframe_ign';
+
+function apiErrorMessage(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'error' in error) {
+    const body = (error as { error?: unknown }).error;
+    if (typeof body === 'object' && body !== null && 'error' in body) {
+      const message = (body as { error?: unknown }).error;
+      if (typeof message === 'string' && message.length > 0) {
+        return message;
+      }
+    }
+    if (typeof body === 'string' && body.length > 0) {
+      return body;
+    }
+  }
+  return 'การแลกรางวัลล้มเหลว';
+}
+
+@Component({
+  imports: [DecimalPipe, RouterLink],
+  selector: 'app-reward-detail',
+  styleUrl: './reward-detail.css',
+  templateUrl: './reward-detail.html',
+  host: {
+    '(document:keydown.escape)': 'closeContactPrompt()',
+  },
+})
+export class RewardDetail implements OnInit {
+  private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly title = inject(Title);
+  private readonly meta = inject(Meta);
+  private readonly document = inject(DOCUMENT);
+  private readonly request = inject(REQUEST, { optional: true });
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+
+  private readonly modalClose = viewChild<ElementRef<HTMLButtonElement>>('modalClose');
+  private lastFocused: HTMLElement | null = null;
+
+  private readonly origin = this.resolveOrigin();
+  private readonly initialReward =
+    (this.route.snapshot.data['reward'] as Reward | null | undefined) ?? null;
+
+  protected readonly reward = signal<Reward | null>(this.initialReward);
+  protected readonly isLoggedIn = signal(false);
+  protected readonly balance = signal(0);
+  protected readonly claimEnabled = signal(false);
+  protected readonly claimedIds = signal<ReadonlySet<number>>(new Set());
+  protected readonly profileEmail = signal<string | null>(null);
+  protected readonly profileEpic = signal<string | null>(null);
+  protected readonly profileWarframe = signal<string | null>(null);
+  protected readonly notice = signal<string | null>(null);
+  protected readonly copied = signal(false);
+  protected readonly canNativeShare = signal(false);
+  protected readonly contactPrompt = signal<{ rewardTitle: string; type: ContactType } | null>(null);
+
+  protected readonly shareUrl = computed(() => {
+    const reward = this.reward();
+    return reward ? `${this.origin}/reward/${reward.id}` : this.origin;
+  });
+
+  protected readonly shareMessage = computed(() => {
+    const reward = this.reward();
+    return reward
+      ? `แลก "${reward.title}" ด้วย ${reward.cost.toLocaleString()} Alone Coin`
+      : 'BoyAlone99 Community';
+  });
+
+  protected readonly twitterHref = computed(
+    () =>
+      `https://twitter.com/intent/tweet?text=${encodeURIComponent(this.shareMessage())}&url=${encodeURIComponent(this.shareUrl())}`,
+  );
+
+  protected readonly facebookHref = computed(
+    () => `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(this.shareUrl())}`,
+  );
+
+  protected readonly lineHref = computed(
+    () =>
+      `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(this.shareUrl())}&text=${encodeURIComponent(this.shareMessage())}`,
+  );
+
+  constructor() {
+    // Set after the first render so hydration matches the server markup.
+    afterNextRender(() => {
+      this.canNativeShare.set(typeof navigator !== 'undefined' && typeof navigator.share === 'function');
+    });
+
+    effect(() => {
+      if (!this.isBrowser) return;
+      if (this.contactPrompt()) {
+        window.setTimeout(() => this.modalClose()?.nativeElement.focus(), 0);
+      }
+    });
+  }
+
+  ngOnInit(): void {
+    this.route.data.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((data) => {
+      const reward = (data['reward'] as Reward | null | undefined) ?? null;
+      this.reward.set(reward);
+      this.notice.set(null);
+      if (reward) {
+        this.applyMeta(reward);
+      } else {
+        this.applyMissingMeta();
+      }
+      void this.refreshLiveState();
+    });
+  }
+
+  private resolveOrigin(): string {
+    if (this.request) {
+      try {
+        return new URL(this.request.url).origin;
+      } catch {
+        /* fall through to document origin */
+      }
+    }
+    try {
+      return this.document.location?.origin ?? '';
+    } catch {
+      return '';
+    }
+  }
+
+  private applyMeta(reward: Reward): void {
+    const url = `${this.origin}/reward/${reward.id}`;
+    const title = `${reward.title} — แลกด้วย ${reward.cost.toLocaleString()} Alone Coin`;
+    const description = reward.description;
+    const image = `${this.origin}/icon-1.png`;
+
+    this.title.setTitle(`${title} | BoyAlone99 Community`);
+    this.meta.updateTag({ name: 'description', content: description });
+    this.meta.updateTag({ property: 'og:type', content: 'article' });
+    this.meta.updateTag({ property: 'og:site_name', content: 'BoyAlone99 Community' });
+    this.meta.updateTag({ property: 'og:title', content: title });
+    this.meta.updateTag({ property: 'og:description', content: description });
+    this.meta.updateTag({ property: 'og:url', content: url });
+    this.meta.updateTag({ property: 'og:image', content: image });
+    this.meta.updateTag({ name: 'twitter:card', content: 'summary' });
+    this.meta.updateTag({ name: 'twitter:title', content: title });
+    this.meta.updateTag({ name: 'twitter:description', content: description });
+    this.meta.updateTag({ name: 'twitter:image', content: image });
+    this.setCanonical(url);
+  }
+
+  private applyMissingMeta(): void {
+    const title = 'ไม่พบของรางวัลนี้ | BoyAlone99 Community';
+    this.title.setTitle(title);
+    this.meta.updateTag({ name: 'description', content: 'ของรางวัลนี้อาจถูกนำออกหรือปิดใช้งานแล้ว' });
+    this.meta.updateTag({ property: 'og:title', content: title });
+    this.meta.updateTag({ property: 'og:description', content: 'ของรางวัลนี้อาจถูกนำออกหรือปิดใช้งานแล้ว' });
+    this.meta.updateTag({ name: 'robots', content: 'noindex' });
+  }
+
+  private setCanonical(url: string): void {
+    let link = this.document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!link) {
+      link = this.document.createElement('link');
+      link.rel = 'canonical';
+      this.document.head.appendChild(link);
+    }
+    link.href = url;
+  }
+
+  private readUser(): UserProfile | null {
+    if (!this.isBrowser) return null;
+    const raw = localStorage.getItem('user_profile');
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as UserProfile;
+    } catch {
+      return null;
+    }
+  }
+
+  private async refreshLiveState(): Promise<void> {
+    await this.fetchSettings();
+    if (!this.isBrowser) return;
+
+    const user = this.readUser();
+    if (!user?.id) {
+      this.isLoggedIn.set(false);
+      return;
+    }
+
+    this.isLoggedIn.set(true);
+    await Promise.allSettled([
+      this.fetchBalance(user.id),
+      this.fetchRedemptions(user.id),
+      this.fetchProfile(user.id),
+    ]);
+  }
+
+  private async fetchSettings(): Promise<void> {
+    try {
+      const settings = await firstValueFrom(
+        this.http.get<SettingsResponse>(`${environment.apiUrl}/settings`),
+      );
+      this.claimEnabled.set(settings?.claim_enabled === true);
+    } catch {
+      this.claimEnabled.set(false);
+    }
+  }
+
+  private async fetchBalance(userId: string | number): Promise<void> {
+    try {
+      const response = await firstValueFrom(
+        this.http.get<BalanceResponse>(`${environment.apiUrl}/balance/${encodeURIComponent(String(userId))}`),
+      );
+      if (typeof response?.balance === 'number') {
+        this.balance.set(response.balance);
+      }
+    } catch {
+      /* keep the current balance */
+    }
+  }
+
+  private async fetchRedemptions(userId: string | number): Promise<void> {
+    try {
+      const rows = await firstValueFrom(
+        this.http.get<RedemptionRow[]>(
+          `${environment.apiUrl}/users/${encodeURIComponent(String(userId))}/redemptions`,
+        ),
+      );
+      if (Array.isArray(rows)) {
+        const ids = rows
+          .map((row) => Number(row.reward_id))
+          .filter((id) => Number.isInteger(id));
+        this.claimedIds.set(new Set(ids));
+      }
+    } catch {
+      /* button stays available until the backend rejects */
+    }
+  }
+
+  private async fetchProfile(userId: string | number): Promise<void> {
+    try {
+      const profile = await firstValueFrom(
+        this.http.get<UserProfile>(`${environment.apiUrl}/users/${encodeURIComponent(String(userId))}`),
+      );
+      this.profileEmail.set(profile?.email ?? null);
+      this.profileEpic.set(profile?.epic_username ?? null);
+      this.profileWarframe.set(profile?.warframe_ign ?? null);
+    } catch {
+      /* leave existing values */
+    }
+  }
+
+  protected isClaimable(reward: Reward): boolean {
+    return reward.claimable === undefined || reward.claimable === 1 || reward.claimable === true;
+  }
+
+  protected alreadyClaimed(reward: Reward): boolean {
+    return (
+      (reward.one_per_user === 1 || reward.one_per_user === true) && this.claimedIds().has(reward.id)
+    );
+  }
+
+  protected isClaimDisabled(reward: Reward): boolean {
+    if (reward.enabled === 0 || reward.enabled === false) return true;
+    if (reward.stock <= 0) return true;
+    if (!this.isClaimable(reward)) return true;
+    if (!this.isLoggedIn()) return false;
+    return !this.claimEnabled() || this.alreadyClaimed(reward);
+  }
+
+  protected claimLabel(reward: Reward): string {
+    if (reward.enabled === 0 || reward.enabled === false) return 'ปิดให้แลกชั่วคราว';
+    if (reward.stock <= 0) return 'ของหมด';
+    if (!this.isClaimable(reward)) return 'ยังไม่เปิดให้รับ';
+    if (!this.isLoggedIn()) return 'ล็อกอินเพื่อรับ';
+    if (!this.claimEnabled()) return 'ยังไม่เปิดให้รับ';
+    if (this.alreadyClaimed(reward)) return 'แลกแล้ว';
+    return 'แลกเลย';
+  }
+
+  protected needsEmail(reward: Reward): boolean {
+    return reward.contact_type === 'email';
+  }
+
+  protected needsEpic(reward: Reward): boolean {
+    return reward.contact_type === 'epic_id';
+  }
+
+  protected needsWarframe(reward: Reward): boolean {
+    return reward.contact_type === 'warframe_ign';
+  }
+
+  protected missingEmail(reward: Reward): boolean {
+    return this.needsEmail(reward) && this.isLoggedIn() && !this.profileEmail();
+  }
+
+  protected missingEpic(reward: Reward): boolean {
+    return this.needsEpic(reward) && this.isLoggedIn() && !this.profileEpic();
+  }
+
+  protected missingWarframe(reward: Reward): boolean {
+    return this.needsWarframe(reward) && this.isLoggedIn() && !this.profileWarframe();
+  }
+
+  protected contactLabel(type: ContactType): string {
+    if (type === 'email') return 'Email';
+    if (type === 'epic_id') return 'Epic Games ID';
+    return 'Warframe IGN';
+  }
+
+  protected contactAdvice(type: ContactType): string {
+    if (type === 'email') {
+      return 'รางวัลนี้จะส่งผ่าน Email — กรุณาเพิ่ม Email ในโปรไฟล์ก่อนแลกรับ';
+    }
+    if (type === 'epic_id') {
+      return 'รางวัลนี้จะส่งผ่าน Epic Games — กรุณาเพิ่ม Epic ID และแอด BoyAlone99 เป็นเพื่อนล่วงหน้า 3 วัน';
+    }
+    return 'รางวัลนี้จะส่งผ่านในเกม Warframe — กรุณาเพิ่มชื่อในเกม (IGN) ในโปรไฟล์ก่อนแลกรับ';
+  }
+
+  protected async onClaimClick(reward: Reward): Promise<void> {
+    if (!this.isLoggedIn()) {
+      if (this.isBrowser) {
+        try {
+          localStorage.setItem('post_login_redirect', `/reward/${reward.id}`);
+        } catch {
+          /* ignore storage failures */
+        }
+      }
+      await this.router.navigateByUrl('/login');
+      return;
+    }
+    await this.redeem(reward);
+  }
+
+  private async redeem(reward: Reward): Promise<void> {
+    if (reward.enabled === 0 || reward.enabled === false) {
+      this.notice.set('รางวัลนี้ปิดให้แลกชั่วคราว');
+      return;
+    }
+    if (!this.isClaimable(reward)) {
+      this.notice.set('รางวัลนี้ยังไม่เปิดให้แลก');
+      return;
+    }
+    if (this.alreadyClaimed(reward)) {
+      this.notice.set('คุณแลกของรางวัลนี้ไปแล้ว (จำกัด 1 ครั้งต่อคน)');
+      return;
+    }
+    if (!this.claimEnabled()) {
+      this.notice.set('ตอนนี้ปิดระบบแลกของรางวัลชั่วคราว');
+      return;
+    }
+    if (reward.stock <= 0) {
+      this.notice.set('ของรางวัลนี้หมดแล้ว');
+      return;
+    }
+    if (this.balance() < reward.cost) {
+      this.notice.set('Alone Coin ยังไม่พอสำหรับรางวัลนี้');
+      return;
+    }
+
+    const user = this.readUser();
+    if (!user?.id) return;
+
+    if (reward.contact_type) {
+      try {
+        const profile = await firstValueFrom(
+          this.http.get<UserProfile>(`${environment.apiUrl}/users/${encodeURIComponent(String(user.id))}`),
+        );
+        this.profileEmail.set(profile?.email ?? null);
+        this.profileEpic.set(profile?.epic_username ?? null);
+        this.profileWarframe.set(profile?.warframe_ign ?? null);
+
+        if (reward.contact_type === 'email' && !profile?.email) {
+          this.openContactPrompt(reward.title, 'email');
+          return;
+        }
+        if (reward.contact_type === 'epic_id' && !profile?.epic_username) {
+          this.openContactPrompt(reward.title, 'epic_id');
+          return;
+        }
+        if (reward.contact_type === 'warframe_ign' && !profile?.warframe_ign) {
+          this.openContactPrompt(reward.title, 'warframe_ign');
+          return;
+        }
+      } catch {
+        this.notice.set('ไม่สามารถตรวจสอบข้อมูลโปรไฟล์ได้ ลองใหม่อีกครั้ง');
+        return;
+      }
+    }
+
+    try {
+      const response = await firstValueFrom(
+        this.http.post<ClaimResponse>(`${environment.apiUrl}/redeem`, {
+          userId: user.id,
+          rewardId: reward.id,
+        }),
+      );
+
+      if (typeof response?.balance === 'number') {
+        this.balance.set(response.balance);
+      }
+      this.reward.update((current) =>
+        current && current.id === reward.id
+          ? { ...current, stock: Math.max(0, current.stock - 1) }
+          : current,
+      );
+      if (reward.one_per_user === 1 || reward.one_per_user === true) {
+        this.claimedIds.update((ids) => new Set([...ids, reward.id]));
+      }
+      this.notice.set(`แลกรางวัล ${reward.title} สำเร็จแล้ว! กำลังดำเนินการจัดส่ง`);
+    } catch (error) {
+      this.notice.set(apiErrorMessage(error));
+    }
+  }
+
+  private openContactPrompt(rewardTitle: string, type: ContactType): void {
+    if (this.isBrowser) {
+      this.lastFocused = this.document.activeElement as HTMLElement | null;
+    }
+    this.contactPrompt.set({ rewardTitle, type });
+  }
+
+  protected closeContactPrompt(): void {
+    if (!this.contactPrompt()) return;
+    this.contactPrompt.set(null);
+    this.lastFocused?.focus();
+  }
+
+  protected gotoProfile(): void {
+    this.contactPrompt.set(null);
+    void this.router.navigateByUrl('/profile');
+  }
+
+  protected async copyShareLink(): Promise<void> {
+    const url = this.shareUrl();
+    try {
+      await navigator.clipboard.writeText(url);
+      this.markCopied();
+    } catch {
+      this.notice.set('คัดลอกลิงก์ไม่สำเร็จ กรุณาคัดลอกลิงก์ด้านล่างด้วยตัวเอง');
+    }
+  }
+
+  protected async shareNative(): Promise<void> {
+    const reward = this.reward();
+    if (!reward) return;
+    try {
+      await navigator.share({
+        title: reward.title,
+        text: this.shareMessage(),
+        url: this.shareUrl(),
+      });
+    } catch {
+      /* user cancelled the share sheet */
+    }
+  }
+
+  private markCopied(): void {
+    this.copied.set(true);
+    if (this.isBrowser) {
+      window.setTimeout(() => this.copied.set(false), 2000);
+    }
+  }
+
+  protected logout(): void {
+    if (this.isBrowser) {
+      localStorage.removeItem('user_profile');
+    }
+    this.isLoggedIn.set(false);
+    void this.router.navigateByUrl('/login');
+  }
+}

@@ -1,0 +1,166 @@
+<main class="reward-page">
+  <div class="paper-line" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <a class="brand" routerLink="/" aria-label="BoyAlone99 Community home">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>BoyAlone99 <small>Community</small></span>
+    </a>
+    <div class="header-right">
+      @if (isLoggedIn()) {
+        <a class="profile-link" routerLink="/history">ประวัติ</a>
+        <a class="profile-link" routerLink="/profile">โปรไฟล์ของฉัน</a>
+        <button type="button" class="logout-btn" (click)="logout()">ออกจากระบบ</button>
+      } @else {
+        <a class="login-link" routerLink="/login">Login</a>
+      }
+      <span class="header-note">ของรางวัล / แชร์</span>
+    </div>
+  </header>
+
+  @if (reward(); as r) {
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a routerLink="/">ของรางวัลทั้งหมด</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">{{ r.title }}</span>
+    </nav>
+
+    <article class="reward-detail" [class]="r.accent">
+      <div class="reward-visual">
+        <span class="visual-icon" aria-hidden="true">{{ r.icon }}</span>
+        <span class="visual-cost"><b>{{ r.cost | number }}</b> AC</span>
+      </div>
+
+      <div class="reward-info">
+        <p class="eyebrow">ของรางวัล BoyAlone99</p>
+        <h1>{{ r.title }}</h1>
+        <p class="description">{{ r.description }}</p>
+
+        <div class="badges">
+          @if (r.contact_type) {
+            <span class="badge">ส่งผ่าน {{ contactLabel(r.contact_type) }}</span>
+          }
+          @if (r.one_per_user === 1 || r.one_per_user === true) {
+            <span class="badge">1 ครั้งต่อคน</span>
+          }
+          <span class="badge">เหลือ {{ r.stock }} ชิ้น</span>
+        </div>
+
+        <div class="contact-warnings">
+          @if (missingEmail(r)) {
+            <span class="warning-badge email">⚠ ต้องการ Email <a routerLink="/profile">เพิ่มในโปรไฟล์ ↗</a></span>
+          }
+          @if (missingEpic(r)) {
+            <span class="warning-badge">⚠ ต้องการ Epic ID <a routerLink="/profile">เพิ่มในโปรไฟล์ ↗</a><small>*ต้องแอด BoyAlone99 ล่วงหน้า 3 วัน</small></span>
+          }
+          @if (missingWarframe(r)) {
+            <span class="warning-badge">⚠ ต้องการ Warframe IGN <a routerLink="/profile">เพิ่มในโปรไฟล์ ↗</a></span>
+          }
+        </div>
+
+        <section class="claim-panel" aria-labelledby="claim-title">
+          <div class="claim-copy">
+            <h2 id="claim-title">แลกด้วย Alone Coin</h2>
+            @if (isLoggedIn()) {
+              <p>คุณมี <strong>{{ balance() | number }}</strong> Alone Coin</p>
+            } @else {
+              <p>ล็อกอินเพื่อเช็คเหรียญและแลกรับ</p>
+            }
+          </div>
+          <button
+            type="button"
+            class="claim-btn"
+            [disabled]="isClaimDisabled(r)"
+            (click)="onClaimClick(r)"
+          >
+            {{ claimLabel(r) }} <span aria-hidden="true">↗</span>
+          </button>
+        </section>
+
+        @if (notice(); as message) {
+          <p class="notice" role="status">{{ message }}</p>
+        }
+
+        <section class="share-panel" aria-labelledby="share-title">
+          <h2 id="share-title">แชร์รางวัลนี้</h2>
+          <p class="share-copy">ส่งลิงก์นี้ให้เพื่อนมาสะสมเหรียญแลกด้วยกัน</p>
+
+          <div class="share-actions">
+            <button type="button" class="share-btn primary" (click)="copyShareLink()">
+              {{ copied() ? 'คัดลอกแล้ว ✓' : 'คัดลอกลิงก์' }}
+            </button>
+            @if (canNativeShare()) {
+              <button type="button" class="share-btn" (click)="shareNative()">แชร์…</button>
+            }
+            <a
+              class="share-btn"
+              [href]="twitterHref()"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="แชร์รางวัลนี้ไปยัง X"
+            >X</a>
+            <a
+              class="share-btn"
+              [href]="facebookHref()"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="แชร์รางวัลนี้ไปยัง Facebook"
+            >Facebook</a>
+            <a
+              class="share-btn"
+              [href]="lineHref()"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="แชร์รางวัลนี้ไปยัง LINE"
+            >LINE</a>
+          </div>
+
+          <p class="share-url">{{ shareUrl() }}</p>
+          <span class="sr-only" role="status">{{ copied() ? 'คัดลอกลิงก์แล้ว' : '' }}</span>
+        </section>
+
+        <a class="back-link" routerLink="/">← กลับไปดูของรางวัลทั้งหมด</a>
+      </div>
+    </article>
+  } @else {
+    <section class="empty-state" aria-labelledby="missing-title">
+      <p class="eyebrow">ไม่พบของรางวัล</p>
+      <h1 id="missing-title">รางวัลนี้อาจถูกนำออกแล้ว</h1>
+      <p>ลิงก์อาจพิมพ์ผิด หรือของรางวัลนี้ถูกปิดใช้งาน</p>
+      <a class="back-btn" routerLink="/">ดูของรางวัลทั้งหมด</a>
+    </section>
+  }
+
+  <footer class="page-footer">
+    <span>Made with care for the BoyAlone99 community.</span>
+    <span>v1.0</span>
+  </footer>
+
+  @if (contactPrompt(); as prompt) {
+    <div class="modal-backdrop" (click)="closeContactPrompt()">
+      <div
+        class="modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="contact-modal-title"
+        (click)="$event.stopPropagation()"
+      >
+        <button
+          #modalClose
+          type="button"
+          class="modal-close"
+          (click)="closeContactPrompt()"
+          aria-label="Close"
+        >✕</button>
+        <span class="modal-icon" aria-hidden="true">⚠</span>
+        <h2 id="contact-modal-title">ต้องใช้ {{ contactLabel(prompt.type) }}</h2>
+        <p class="modal-reward">「{{ prompt.rewardTitle }}」</p>
+        <p class="modal-copy">{{ contactAdvice(prompt.type) }}</p>
+        <div class="modal-actions">
+          <button type="button" class="modal-btn primary" (click)="gotoProfile()">ไปหน้าโปรไฟล์ ↗</button>
+          <button type="button" class="modal-btn" (click)="closeContactPrompt()">ปิด</button>
+        </div>
+      </div>
+    </div>
+  }
+</main>

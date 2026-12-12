@@ -8,6 +8,7 @@ import { Profile } from './profile/profile';
 import { Rewards } from './rewards/rewards';
 import { History } from './history/history';
 import { RewardsProgress } from './rewards-progress/rewards-progress';
+import { rewardResolver } from './reward-detail/reward-data';
 import { TermsComponent } from './terms/terms';
 import { PrivacyComponent } from './privacy/privacy';
 import { Sso } from './sso/sso';
@@ -17,6 +18,11 @@ export const routes: Routes = [
   { path: 'profile', component: Profile, canActivate: [authGuard] },
   { path: 'history', component: History, canActivate: [authGuard] },
   { path: 'progress', component: RewardsProgress, canActivate: [authGuard] },
+  {
+    path: 'reward/:id',
+    loadComponent: () => import('./reward-detail/reward-detail').then((m) => m.RewardDetail),
+    resolve: { reward: rewardResolver },
+  },
   { path: 'terms', component: TermsComponent },
   { path: 'privacy', component: PrivacyComponent },
   { path: 'alone-coin', component: AloneCoin },
