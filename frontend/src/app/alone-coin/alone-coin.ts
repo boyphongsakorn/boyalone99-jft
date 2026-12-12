@@ -38,6 +38,8 @@ interface YoutubeFollowResponse {
   readonly channelUrl?: string;
   readonly subscribed?: boolean | null;
   readonly claimed?: boolean;
+  readonly reason?: string;
+  readonly needsToken?: boolean;
 }
 
 interface DiscordRolesResponse {
@@ -99,6 +101,7 @@ export class AloneCoin {
   protected readonly twitchChatUrl = signal('https://www.twitch.tv/popout/boyalone99/chat?popout=');
   protected readonly youtubeUrl = signal('https://youtube.com/@BoyAlone99Gaming?sub_confirmation=1');
   protected readonly youtubeSubscribed = signal<boolean | null>(null);
+  protected readonly youtubeReconnect = signal(false);
   protected readonly twitchClaimed = signal(false);
   protected readonly youtubeClaimed = signal(false);
   protected readonly hasBooster = signal<boolean | null>(null);
@@ -127,6 +130,14 @@ export class AloneCoin {
 
   protected readonly oneTimeTotal = 4;
 
+  private readonly taskAmounts: Readonly<Record<FollowPlatform, number>> = {
+    twitch: 100,
+    youtube: 100,
+    booster: 150,
+    lfg: 100,
+    twitchsub: 200,
+  };
+
   // Twitch chat popup handle — reused instead of spawning tabs
   private chatPopup: Window | null = null;
 
@@ -140,6 +151,7 @@ export class AloneCoin {
         if (parsed?.id) {
           this.isLoggedIn.set(true);
           this.userId.set(String(parsed.id));
+          this.youtubeReconnect.set(!this.getGoogleToken());
           void this.refreshStatus();
         }
       } catch {
@@ -175,6 +187,11 @@ export class AloneCoin {
       if (res?.channelUrl) this.youtubeUrl.set(res.channelUrl);
       this.youtubeSubscribed.set(res?.subscribed === true ? true : res?.subscribed === false ? false : null);
       if (res?.claimed) this.youtubeClaimed.set(true);
+      if (res?.reason === 'token_invalid' || res?.needsToken) {
+        this.youtubeReconnect.set(true);
+      } else if (typeof res?.subscribed === 'boolean') {
+        this.youtubeReconnect.set(false);
+      }
     } catch {
       this.setMessage('youtube', 'ตรวจสอบสถานะ YouTube ไม่สำเร็จ ลองใหม่อีกครั้ง', false);
     } finally {
@@ -204,6 +221,35 @@ export class AloneCoin {
     this.openTwitchChat();
   }
 
+  /**
+   * Re-run Google OAuth in link mode. Google access tokens last ~1 hour, so the
+   * YouTube task needs a fresh one even when the account is already linked.
+   */
+  protected reconnectGoogle(): void {
+    if (!this.isBrowser) return;
+    const id = this.userId();
+    const clientId = environment.youtubeClientId;
+    if (!id || !clientId || clientId.startsWith('YOUR_')) {
+      this.setMessage('youtube', 'ยังไม่ได้ตั้งค่า Google Client ID — แจ้งผู้ดูแลระบบ', false);
+      return;
+    }
+    try {
+      localStorage.setItem('post_login_redirect', '/alone-coin');
+    } catch {
+      /* ignore */
+    }
+    const root = window.location.origin;
+    const state = btoa(JSON.stringify({ provider: 'youtube', link: true, linkUserId: id }));
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: `${root}/login/callback`,
+      response_type: 'code',
+      scope: 'openid email profile https://www.googleapis.com/auth/youtube.readonly',
+      state,
+    });
+    window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+  }
+
   protected openHowto(): void {
     if (this.isBrowser) {
       this.lastFocused = this.document.activeElement as HTMLElement | null;
@@ -218,6 +264,7 @@ export class AloneCoin {
   }
 
   protected async claimChannelPoints(): Promise<void> {
+    if (this.claiming()) return;
     const id = this.userId();
     if (!id) {
       this.setMessage('channel', 'กรุณาเข้าสู่ระบบก่อนรับเหรียญ', false);
@@ -245,6 +292,7 @@ export class AloneCoin {
   }
 
   protected async claim(platform: FollowPlatform): Promise<void> {
+    if (this.claiming()) return;
     const id = this.userId();
     if (!id) {
       this.setMessage(platform, 'กรุณาเข้าสู่ระบบก่อนรับเหรียญ', false);
@@ -261,9 +309,10 @@ export class AloneCoin {
       if (platform === 'youtube') {
         const token = this.getGoogleToken();
         if (!token) {
+          this.youtubeReconnect.set(true);
           this.setMessage(
             platform,
-            'ต้องเข้าสู่ระบบด้วย Google อีกครั้งเพื่อยืนยันการติดตาม YouTube',
+            'ยังไม่มีการยืนยัน Google — กด “เชื่อม Google ใหม่” แล้วลองอีกครั้ง',
             false,
           );
           return;
@@ -274,7 +323,8 @@ export class AloneCoin {
       const res = await this.http
         .post<ClaimResponse>(`${environment.apiUrl}/claim/follow`, body)
         .toPromise();
-      const granted = res?.granted ?? 0;
+      // Normal follow claims omit `granted`; fall back to the published amounts.
+      const granted = res?.granted ?? this.taskAmounts[platform];
       if (typeof res?.balance === 'number') this.balance.set(res.balance);
 
       if (platform === 'twitch') this.twitchClaimed.set(true);
@@ -289,7 +339,11 @@ export class AloneCoin {
         true,
       );
     } catch (error) {
-      this.setMessage(platform, this.errorMessage(error, 'รับเหรียญไม่สำเร็จ'), false);
+      const text = this.errorMessage(error, 'รับเหรียญไม่สำเร็จ');
+      if (platform === 'youtube' && /google|youtube|token/i.test(text)) {
+        this.youtubeReconnect.set(true);
+      }
+      this.setMessage(platform, text, false);
     } finally {
       this.claiming.set(null);
     }
@@ -369,6 +423,11 @@ export class AloneCoin {
           value.subscribed === true ? true : value.subscribed === false ? false : null,
         );
         if (value.claimed) this.youtubeClaimed.set(true);
+        if (value.reason === 'token_invalid' || value.needsToken) {
+          this.youtubeReconnect.set(true);
+        } else if (typeof value.subscribed === 'boolean') {
+          this.youtubeReconnect.set(false);
+        }
       }
 
       if (roles.status === 'fulfilled' && roles.value) {

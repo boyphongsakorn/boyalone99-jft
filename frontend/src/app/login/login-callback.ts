@@ -166,6 +166,7 @@ export class LoginCallback implements OnInit {
         const userData: any = await this.http.get(
           `${environment.apiUrl}/auth/google/callback?code=${code}${linkQs}`
         ).toPromise();
+        const googleToken = userData?.accessToken ?? userData?.access_token ?? null;
         if (isLink) {
           // Link mode: save youtube name, go back to profile (no new account)
           if (typeof window !== 'undefined') {
@@ -174,8 +175,15 @@ export class LoginCallback implements OnInit {
             } else if (userData?.username) {
               try { localStorage.setItem('linked_youtube', String(userData.username)); } catch { /* ignore */ }
             }
-            if (userData?.accessToken) {
-              try { localStorage.setItem('google_access_token', String(userData.accessToken)); } catch { /* ignore */ }
+            if (googleToken) {
+              try { localStorage.setItem('google_access_token', String(googleToken)); } catch { /* ignore */ }
+            }
+            // Return to the page that started the reconnect (e.g. /alone-coin)
+            const back = localStorage.getItem('post_login_redirect');
+            if (back) {
+              localStorage.removeItem('post_login_redirect');
+              this.router.navigateByUrl(back);
+              return;
             }
           }
           this.router.navigateByUrl('/profile');
@@ -200,14 +208,25 @@ export class LoginCallback implements OnInit {
         // returns that owner — preserve it instead of overwriting with google:xxx
         if ((userData as any)?.linked_account) {
           localStorage.setItem('user_profile', JSON.stringify({ ...user, provider: 'discord' }));
+          // Still keep the fresh Google token: the YouTube task needs it even
+          // when the account was created through Discord/Twitch.
+          if (googleToken) {
+            try { localStorage.setItem('google_access_token', String(googleToken)); } catch { /* ignore */ }
+          }
+          const back = typeof window !== 'undefined' ? localStorage.getItem('post_login_redirect') : null;
+          if (back) {
+            localStorage.removeItem('post_login_redirect');
+            this.router.navigateByUrl(back);
+            return;
+          }
           this.loading.set(false);
           return;
         }
 
         if (typeof window !== 'undefined') {
           // Persist Google access token for YouTube Data API verification (subscriptions.list)
-          if (userData?.accessToken) {
-            try { localStorage.setItem('google_access_token', String(userData.accessToken)); } catch { /* ignore */ }
+          if (googleToken) {
+            try { localStorage.setItem('google_access_token', String(googleToken)); } catch { /* ignore */ }
           }
           if (userData?.username) {
             try { localStorage.setItem('linked_youtube', String(userData.username)); } catch { /* ignore */ }

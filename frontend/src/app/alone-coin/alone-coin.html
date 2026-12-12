@@ -46,7 +46,15 @@
           </p>
         </div>
       </div>
-      <div class="progress-track" aria-hidden="true">
+      <div
+        class="progress-track"
+        role="progressbar"
+        aria-labelledby="progress-title"
+        aria-valuemin="0"
+        [attr.aria-valuemax]="oneTimeTotal"
+        [attr.aria-valuenow]="oneTimeDone()"
+        [attr.aria-valuetext]="'รับแล้ว ' + oneTimeDone() + ' จาก ' + oneTimeTotal + ' ภารกิจ'"
+      >
         <span [style.width.%]="(oneTimeDone() / oneTimeTotal) * 100"></span>
       </div>
       <p class="progress-note">
@@ -66,7 +74,11 @@
     </div>
   }
 
-  <section class="tasks" aria-labelledby="tasks-title">
+  <section
+    class="tasks"
+    aria-labelledby="tasks-title"
+    [attr.aria-busy]="checking() ? 'true' : null"
+  >
     <div class="tasks-head">
       <h2 id="tasks-title">ภารกิจทั้งหมด</h2>
       <span class="tasks-count">6 วิธี</span>
@@ -101,6 +113,7 @@
                 type="button"
                 class="btn btn-primary"
                 (click)="claim('twitch')"
+                [attr.aria-busy]="isClaiming('twitch') ? 'true' : null"
                 [disabled]="twitchClaimed() || isClaiming('twitch')"
               >
                 @if (isClaiming('twitch')) {
@@ -141,23 +154,41 @@
 
           @if (youtubeClaimed()) {
             <span class="task-chip is-done">รับแล้ว</span>
+          } @else if (isLoggedIn() && youtubeReconnect()) {
+            <span class="task-chip is-warn">ต้องเชื่อม Google ใหม่</span>
           } @else if (isLoggedIn() && youtubeSubscribed() === true) {
             <span class="task-chip is-ready">พบการติดตามแล้ว</span>
           }
 
           @if (isLoggedIn()) {
+            @if (youtubeReconnect() && !youtubeClaimed()) {
+              <p class="task-hint">
+                Google ยืนยันหมดอายุ (ประมาณ 1 ชั่วโมง) หรือยังไม่ได้ให้สิทธิ์ YouTube —
+                กด “เชื่อม Google ใหม่” เพื่อยืนยันอีกครั้ง
+              </p>
+            }
+
             <div class="task-actions">
               <a class="btn" [href]="youtubeUrl()" target="_blank" rel="noopener">
                 เปิดช่อง YouTube <span aria-hidden="true">↗</span>
               </a>
-              <button type="button" class="btn" (click)="followAndCheckYoutube()" [disabled]="checking()">
-                เช็คการติดตาม
-              </button>
+              @if (!youtubeClaimed()) {
+                @if (youtubeReconnect()) {
+                  <button type="button" class="btn btn-primary" (click)="reconnectGoogle()">
+                    เชื่อม Google ใหม่ <span aria-hidden="true">↗</span>
+                  </button>
+                } @else {
+                  <button type="button" class="btn" (click)="followAndCheckYoutube()" [disabled]="checking()">
+                    เช็คการติดตาม
+                  </button>
+                }
+              }
               <button
                 type="button"
                 class="btn btn-primary"
                 (click)="claim('youtube')"
-                [disabled]="youtubeClaimed() || isClaiming('youtube')"
+                [attr.aria-busy]="isClaiming('youtube') ? 'true' : null"
+                [disabled]="youtubeClaimed() || isClaiming('youtube') || youtubeReconnect()"
               >
                 @if (isClaiming('youtube')) {
                   กำลังรับ…
@@ -169,7 +200,7 @@
               </button>
             </div>
 
-            @if (youtubeSubscribed() === false && !youtubeClaimed()) {
+            @if (youtubeSubscribed() === false && !youtubeClaimed() && !youtubeReconnect()) {
               <p class="task-hint">
                 ยังไม่พบการติดตาม — กดติดตามช่อง แล้วกด “เช็คการติดตาม” อีกครั้ง
                 (ต้องเข้าสู่ระบบด้วย Google ที่ให้สิทธิ์ YouTube)
@@ -209,6 +240,7 @@
                 type="button"
                 class="btn btn-primary"
                 (click)="claim('lfg')"
+                [attr.aria-busy]="isClaiming('lfg') ? 'true' : null"
                 [disabled]="lfgClaimed() || isClaiming('lfg')"
               >
                 @if (isClaiming('lfg')) {
@@ -257,6 +289,7 @@
                 type="button"
                 class="btn btn-primary"
                 (click)="claim('booster')"
+                [attr.aria-busy]="isClaiming('booster') ? 'true' : null"
                 [disabled]="boosterClaimed() || isClaiming('booster')"
               >
                 @if (isClaiming('booster')) {
@@ -309,6 +342,7 @@
                 type="button"
                 class="btn btn-primary"
                 (click)="claim('twitchsub')"
+                [attr.aria-busy]="isClaiming('twitchsub') ? 'true' : null"
                 [disabled]="subClaimed() || isClaiming('twitchsub')"
               >
                 @if (isClaiming('twitchsub')) {
@@ -366,6 +400,7 @@
                 type="button"
                 class="btn btn-primary"
                 (click)="claimChannelPoints()"
+                [attr.aria-busy]="isClaiming('channel') ? 'true' : null"
                 [disabled]="(!channelRedeemable() && channelPending() === 0) || isClaiming('channel')"
               >
                 @if (isClaiming('channel')) {
