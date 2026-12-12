@@ -25,7 +25,7 @@ export const routes: Routes = [
   },
   { path: 'terms', component: TermsComponent },
   { path: 'privacy', component: PrivacyComponent },
-  { path: 'alone-coin', component: AloneCoin },
+  { path: 'alone-coin', component: AloneCoin, title: 'วิธีรับ Alone Coin | BoyAlone99 Community' },
   { path: 'login', component: Login, canActivate: [guestOnlyGuard] },
   { path: 'login/callback', component: LoginCallback },
   { path: 'sso', component: Sso },
