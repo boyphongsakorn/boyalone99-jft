@@ -1,31 +1,44 @@
-import { Component, signal, OnInit } from '@angular/core';
+import {
+  Component,
+  DOCUMENT,
+  ElementRef,
+  OnInit,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { RouterLink, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../environments/environment';
+import { Reward } from '../reward-detail/reward-data';
+import { SiteHeader } from '../site-header/site-header';
 
-interface Reward {
-  readonly id: number;
-  readonly title: string;
-  readonly description: string;
-  readonly cost: number;
-  readonly accent: string;
-  readonly icon: string;
-  readonly stock: number;
-  readonly enabled?: number | boolean;
-  readonly claimable?: number | boolean;
-  readonly one_per_user?: number | boolean;
-  readonly contact_type?: 'email' | 'epic_id' | 'warframe_ign' | null;
-}
+type ContactType = 'email' | 'epic_id' | 'warframe_ign';
+type ClaimState = 'ready' | 'login' | 'short' | 'claimed' | 'soldout' | 'closed';
 
 @Component({
-  imports: [DecimalPipe, RouterLink, FormsModule],
+  imports: [DecimalPipe, RouterLink, FormsModule, SiteHeader],
   selector: 'app-rewards',
   styleUrl: './rewards.css',
   templateUrl: './rewards.html',
+  host: {
+    '(document:keydown.escape)': 'closeContactPrompt()',
+  },
 })
 export class Rewards implements OnInit {
+  private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
+  private readonly document = inject(DOCUMENT);
+  private readonly isBrowser = typeof window !== 'undefined';
+
+  private readonly modalClose = viewChild<ElementRef<HTMLButtonElement>>('modalClose');
+  private lastFocused: HTMLElement | null = null;
+
   protected readonly isLoggedIn = signal(false);
   protected readonly balance = signal(0);
   protected readonly notice = signal<string | null>(null);
@@ -33,19 +46,62 @@ export class Rewards implements OnInit {
   protected readonly loading = signal(true);
   protected readonly claimEnabled = signal(false);
   protected readonly searchQuery = signal('');
+  protected readonly affordableOnly = signal(false);
   protected readonly profileEmail = signal<string | null>(null);
   protected readonly profileEpic = signal<string | null>(null);
   protected readonly profileWarframe = signal<string | null>(null);
-  protected readonly claimedIds = signal<Set<number>>(new Set());
-  protected readonly contactPrompt = signal<{ rewardTitle: string; type: 'email' | 'epic_id' | 'warframe_ign' } | null>(null);
+  protected readonly claimedIds = signal<ReadonlySet<number>>(new Set());
+  protected readonly contactPrompt = signal<{ rewardTitle: string; type: ContactType } | null>(null);
 
-  constructor(private http: HttpClient, private router: Router) {
-    if (typeof window !== 'undefined') {
-      const user = localStorage.getItem('user_profile');
-      if (user) {
-        this.isLoggedIn.set(true);
-      }
+  protected readonly filteredRewards = computed(() => {
+    const query = this.searchQuery().toLowerCase().trim();
+    let list = this.rewards();
+
+    if (query) {
+      list = list.filter((reward) => {
+        const haystack = [
+          reward.title,
+          reward.description,
+          reward.contact_type ? this.contactTag(reward.contact_type) : '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(query);
+      });
     }
+
+    if (this.affordableOnly()) {
+      list = list.filter((reward) => this.canRedeemNow(reward));
+    }
+
+    return list;
+  });
+
+  constructor() {
+    // Read auth after hydration so the server and first client render match.
+    afterNextRender(() => {
+      if (!this.isBrowser) return;
+      const user = localStorage.getItem('user_profile');
+      if (!user) return;
+      this.isLoggedIn.set(true);
+      void this.loadUserData();
+    });
+
+    effect((onCleanup) => {
+      if (!this.isBrowser) return;
+      const prompt = this.contactPrompt();
+      this.document.body.style.overflow = prompt ? 'hidden' : '';
+      if (prompt) {
+        window.setTimeout(() => this.modalClose()?.nativeElement.focus(), 0);
+      }
+      onCleanup(() => {
+        this.document.body.style.overflow = '';
+      });
+    });
+  }
+
+  private async loadUserData(): Promise<void> {
+    await Promise.allSettled([this.fetchBalance(), this.fetchProfileContact(), this.fetchRedemptions()]);
   }
 
   async ngOnInit() {
@@ -53,32 +109,32 @@ export class Rewards implements OnInit {
     this.loading.set(true);
     // Cache-bust so F5/refresh never serves a stale prerendered response
     const bust = `t=${Date.now()}`;
-    // Fetch independently — one failing should not block the other (SSR/refresh safe)
-    try {
-      const data = await this.http.get<Reward[]>(`${environment.apiUrl}/rewards?${bust}`).toPromise();
-      if (data) {
-        const filtered = data.filter((r: any) => r.enabled === undefined || r.enabled === 1 || r.enabled === true);
-        this.rewards.set(filtered);
-      }
-    } catch (e) {
-      console.error('Failed to fetch rewards', e);
-      this.notice.set("can't connect to server — please try again later");
-    }
-    try {
-      const settings = await this.http.get<{ claim_enabled: boolean }>(`${environment.apiUrl}/settings?${bust}`).toPromise();
-      this.claimEnabled.set(settings?.claim_enabled === true);
-    } catch (e) {
-      console.error('Failed to fetch settings', e);
-      this.claimEnabled.set(false);
-    } finally {
-      this.loading.set(false);
+    // Fetch independently — one failing should not block the other.
+    const [rewardsResult, settingsResult] = await Promise.allSettled([
+      this.http.get<Reward[]>(`${environment.apiUrl}/rewards?${bust}`).toPromise(),
+      this.http.get<{ claim_enabled: boolean }>(`${environment.apiUrl}/settings?${bust}`).toPromise(),
+    ]);
+
+    if (rewardsResult.status === 'fulfilled' && rewardsResult.value) {
+      this.rewards.set(
+        rewardsResult.value.filter(
+          (reward) =>
+            reward.enabled === undefined || reward.enabled === 1 || reward.enabled === true,
+        ),
+      );
+    } else {
+      console.error('Failed to fetch rewards', rewardsResult);
+      this.notice.set('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ — ลองอีกครั้งภายหลัง');
     }
 
-    if (this.isLoggedIn()) {
-      await this.fetchBalance();
-      await this.fetchProfileContact();
-      await this.fetchRedemptions();
+    if (settingsResult.status === 'fulfilled') {
+      this.claimEnabled.set(settingsResult.value?.claim_enabled === true);
+    } else {
+      console.error('Failed to fetch settings', settingsResult);
+      this.claimEnabled.set(false);
     }
+
+    this.loading.set(false);
   }
 
   private async fetchRedemptions() {
@@ -86,16 +142,27 @@ export class Rewards implements OnInit {
     const raw = localStorage.getItem('user_profile');
     if (!raw) return;
     let userId: string | null = null;
-    try { userId = JSON.parse(raw).id || null; } catch { return; }
+    try {
+      userId = JSON.parse(raw).id || null;
+    } catch {
+      return;
+    }
     if (!userId) return;
     try {
-      const redemptions: any = await this.http
-        .get(`${environment.apiUrl}/users/${encodeURIComponent(userId)}/redemptions?` + `t=${Date.now()}`)
+      const redemptions = await this.http
+        .get<{ reward_id?: number | string }[]>(
+          `${environment.apiUrl}/users/${encodeURIComponent(userId)}/redemptions?t=${Date.now()}`,
+        )
         .toPromise();
       if (Array.isArray(redemptions)) {
-        this.claimedIds.set(new Set(redemptions.map((r: any) => Number(r.reward_id)).filter((n: number) => Number.isInteger(n))));
+        const ids = redemptions
+          .map((row) => Number(row.reward_id))
+          .filter((id) => Number.isInteger(id));
+        this.claimedIds.set(new Set(ids));
       }
-    } catch { /* ignore — button stays enabled until backend rejects */ }
+    } catch {
+      /* button stays enabled until the backend rejects */
+    }
   }
 
   async fetchProfileContact() {
@@ -105,7 +172,13 @@ export class Rewards implements OnInit {
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (!parsed?.id) return;
-      const profile: any = await this.http.get(`${environment.apiUrl}/users/${encodeURIComponent(parsed.id)}`).toPromise();
+      const profile = await this.http
+        .get<{
+          email?: string | null;
+          epic_username?: string | null;
+          warframe_ign?: string | null;
+        }>(`${environment.apiUrl}/users/${encodeURIComponent(parsed.id)}`)
+        .toPromise();
       this.profileEmail.set(profile?.email || null);
       this.profileEpic.set(profile?.epic_username || null);
       this.profileWarframe.set(profile?.warframe_ign || null);
@@ -124,18 +197,6 @@ export class Rewards implements OnInit {
 
   protected needsWarframe(reward: Reward): boolean {
     return reward.contact_type === 'warframe_ign';
-  }
-
-  protected get filteredRewards() {
-    const q = this.searchQuery().toLowerCase().trim();
-    if (!q) return this.rewards();
-    return this.rewards().filter(r => 
-      r.title.toLowerCase().includes(q) || 
-      r.description.toLowerCase().includes(q) ||
-      (r.contact_type === 'email' && (q.includes('e') || q.includes('email'))) ||
-      (r.contact_type === 'epic_id' && (q.includes('ep') || q.includes('epic'))) ||
-      (r.contact_type === 'warframe_ign' && (q.includes('w') || q.includes('warframe')))
-    );
   }
 
   protected missingEmail(reward: Reward): boolean {
@@ -157,7 +218,9 @@ export class Rewards implements OnInit {
 
     try {
       const parsed = JSON.parse(user);
-      const response: any = await this.http.get(`${environment.apiUrl}/balance/${parsed.id}`).toPromise();
+      const response = await this.http
+        .get<{ balance?: number }>(`${environment.apiUrl}/balance/${parsed.id}`)
+        .toPromise();
       if (response && typeof response.balance === 'number') {
         this.balance.set(response.balance);
       }
@@ -171,18 +234,78 @@ export class Rewards implements OnInit {
   }
 
   protected alreadyClaimed(reward: Reward): boolean {
-    return (reward.one_per_user === 1 || reward.one_per_user === true) && this.claimedIds().has(reward.id);
+    return this.isOnePerUser(reward) && this.claimedIds().has(reward.id);
   }
 
-  protected canRedeem(reward: Reward): boolean {
-    return this.claimEnabled() && this.isClaimable(reward) && !this.alreadyClaimed(reward) && this.isLoggedIn() && this.balance() >= reward.cost;
+  protected isOnePerUser(reward: Reward): boolean {
+    return reward.one_per_user === 1 || reward.one_per_user === true;
+  }
+
+  protected canRedeemNow(reward: Reward): boolean {
+    return (
+      this.claimEnabled() &&
+      this.isClaimable(reward) &&
+      !this.alreadyClaimed(reward) &&
+      this.isLoggedIn() &&
+      reward.stock > 0 &&
+      this.balance() >= reward.cost
+    );
+  }
+
+  protected shortfall(reward: Reward): number {
+    return Math.max(0, reward.cost - this.balance());
+  }
+
+  protected claimState(reward: Reward): ClaimState {
+    if (reward.enabled === 0 || reward.enabled === false) return 'closed';
+    if (reward.stock <= 0) return 'soldout';
+    if (this.alreadyClaimed(reward)) return 'claimed';
+    if (!this.isClaimable(reward) || !this.claimEnabled()) return 'closed';
+    if (!this.isLoggedIn()) return 'login';
+    if (this.balance() < reward.cost) return 'short';
+    return 'ready';
+  }
+
+  protected contactTag(type: ContactType): string {
+    if (type === 'email') return 'อีเมล';
+    if (type === 'epic_id') return 'Epic ID';
+    return 'Warframe IGN';
+  }
+
+  protected contactLabel(type: ContactType): string {
+    if (type === 'email') return 'Email';
+    if (type === 'epic_id') return 'Epic Games ID';
+    return 'Warframe IGN';
+  }
+
+  protected contactAdvice(type: ContactType): string {
+    if (type === 'email') {
+      return 'รางวัลนี้จะส่งผ่าน Email — กรุณาเพิ่ม Email ในโปรไฟล์ก่อนแลกรับ';
+    }
+    if (type === 'epic_id') {
+      return 'รางวัลนี้จะส่งผ่าน Epic Games — กรุณาเพิ่ม Epic ID และแอด BoyAlone99 เป็นเพื่อนล่วงหน้า 3 วัน';
+    }
+    return 'รางวัลนี้จะส่งผ่านในเกม Warframe — กรุณาเพิ่มชื่อในเกม (IGN) ในโปรไฟล์ก่อนแลกรับ';
+  }
+
+  protected toggleAffordable(): void {
+    this.affordableOnly.update((value) => !value);
+  }
+
+  protected clearFilters(): void {
+    this.searchQuery.set('');
+    this.affordableOnly.set(false);
   }
 
   protected async onClaimClick(reward: Reward): Promise<void> {
     // Not logged in: route to /login so the user can authenticate first
     if (!this.isLoggedIn()) {
       if (typeof window !== 'undefined') {
-        try { localStorage.setItem('post_login_redirect', this.router.url || '/'); } catch { /* ignore */ }
+        try {
+          localStorage.setItem('post_login_redirect', this.router.url || '/');
+        } catch {
+          /* ignore */
+        }
       }
       this.router.navigateByUrl('/login');
       return;
@@ -211,31 +334,41 @@ export class Rewards implements OnInit {
       return;
     }
 
-    if (!this.canRedeem(reward)) {
+    if (!this.canRedeemNow(reward)) {
       this.notice.set('Alone Coin ยังไม่พอสำหรับรางวัลนี้');
       return;
     }
 
     if (reward.contact_type) {
       const raw = localStorage.getItem('user_profile') || '{}';
-      let user: any = {};
-      try { user = JSON.parse(raw); } catch { user = {}; }
+      let user: { id?: string } = {};
+      try {
+        user = JSON.parse(raw);
+      } catch {
+        user = {};
+      }
       // Always verify against DB (localStorage email is stale / OAuth-cached)
       try {
-        const profile: any = await this.http.get(`${environment.apiUrl}/users/${encodeURIComponent(user.id)}`).toPromise();
+        const profile = await this.http
+          .get<{
+            email?: string | null;
+            epic_username?: string | null;
+            warframe_ign?: string | null;
+          }>(`${environment.apiUrl}/users/${encodeURIComponent(String(user.id))}`)
+          .toPromise();
         this.profileEmail.set(profile?.email || null);
         this.profileEpic.set(profile?.epic_username || null);
         this.profileWarframe.set(profile?.warframe_ign || null);
         if (reward.contact_type === 'email' && !profile?.email) {
-          this.contactPrompt.set({ rewardTitle: reward.title, type: 'email' });
+          this.openContactPrompt(reward.title, 'email');
           return;
         }
         if (reward.contact_type === 'epic_id' && !profile?.epic_username) {
-          this.contactPrompt.set({ rewardTitle: reward.title, type: 'epic_id' });
+          this.openContactPrompt(reward.title, 'epic_id');
           return;
         }
         if (reward.contact_type === 'warframe_ign' && !profile?.warframe_ign) {
-          this.contactPrompt.set({ rewardTitle: reward.title, type: 'warframe_ign' });
+          this.openContactPrompt(reward.title, 'warframe_ign');
           return;
         }
       } catch (e) {
@@ -246,41 +379,51 @@ export class Rewards implements OnInit {
 
     try {
       const user = JSON.parse(localStorage.getItem('user_profile') || '{}');
-      const res: any = await this.http.post(`${environment.apiUrl}/redeem`, {
-        userId: user.id,
-        rewardId: reward.id
-      }).toPromise();
+      const res = await this.http
+        .post<{ balance: number }>(`${environment.apiUrl}/redeem`, {
+          userId: user.id,
+          rewardId: reward.id,
+        })
+        .toPromise();
 
-      this.balance.set(res.balance);
+      if (res && typeof res.balance === 'number') {
+        this.balance.set(res.balance);
+      }
       // Update local stock so the card shows the new count immediately
-      this.rewards.set(this.rewards().map((r) =>
-        r.id === reward.id ? { ...r, stock: Math.max(0, r.stock - 1) } : r
-      ));
+      this.rewards.set(
+        this.rewards().map((row) =>
+          row.id === reward.id ? { ...row, stock: Math.max(0, row.stock - 1) } : row,
+        ),
+      );
+      if (this.isOnePerUser(reward)) {
+        this.claimedIds.update((ids) => new Set([...ids, reward.id]));
+      }
       this.notice.set(`แลกรางวัล ${reward.title} สำเร็จแล้ว! กำลังดำเนินการจัดส่ง`);
-    } catch (e: any) {
-      this.notice.set(e?.error?.error || 'การแลกรางวัลล้มเหลว');
+    } catch (e) {
+      const message =
+        typeof e === 'object' && e !== null && 'error' in e
+          ? (e as { error?: { error?: string } }).error?.error
+          : undefined;
+      this.notice.set(message || 'การแลกรางวัลล้มเหลว');
     }
   }
 
+  private openContactPrompt(rewardTitle: string, type: ContactType): void {
+    if (this.isBrowser) {
+      this.lastFocused = this.document.activeElement as HTMLElement | null;
+    }
+    this.contactPrompt.set({ rewardTitle, type });
+  }
+
   protected closeContactPrompt(): void {
+    if (!this.contactPrompt()) return;
     this.contactPrompt.set(null);
+    this.lastFocused?.focus();
   }
 
   protected gotoProfile(): void {
     this.contactPrompt.set(null);
     this.router.navigateByUrl('/profile');
-  }
-
-  protected contactLabel(type: 'email' | 'epic_id' | 'warframe_ign'): string {
-    if (type === 'email') return 'Email';
-    if (type === 'epic_id') return 'Epic Games ID';
-    return 'Warframe IGN';
-  }
-
-  protected contactAdvice(type: 'email' | 'epic_id' | 'warframe_ign'): string {
-    if (type === 'email') return 'รางวัลนี้จะส่งผ่าน Email — กรุณาเพิ่ม Email ในโปรไฟล์ก่อนแลกรับ';
-    if (type === 'epic_id') return 'รางวัลนี้จะส่งผ่าน Epic Games — กรุณาเพิ่ม Epic ID และแอด BoyAlone99 เป็นเพื่อนล่วงหน้า 3 วัน';
-    return 'รางวัลนี้จะส่งผ่านในเกม Warframe — กรุณาเพิ่มชื่อในเกม (IGN) ในโปรไฟล์ก่อนแลกรับ';
   }
 
   protected logout(): void {

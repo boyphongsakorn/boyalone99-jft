@@ -21,6 +21,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { Reward } from './reward-data';
+import { SiteHeader } from '../site-header/site-header';
 
 interface UserProfile {
   readonly id?: string | number;
@@ -64,7 +65,7 @@ function apiErrorMessage(error: unknown): string {
 }
 
 @Component({
-  imports: [DecimalPipe, RouterLink],
+  imports: [DecimalPipe, RouterLink, SiteHeader],
   selector: 'app-reward-detail',
   styleUrl: './reward-detail.css',
   templateUrl: './reward-detail.html',
@@ -135,11 +136,16 @@ export class RewardDetail implements OnInit {
       this.canNativeShare.set(typeof navigator !== 'undefined' && typeof navigator.share === 'function');
     });
 
-    effect(() => {
+    effect((onCleanup) => {
       if (!this.isBrowser) return;
-      if (this.contactPrompt()) {
+      const prompt = this.contactPrompt();
+      this.document.body.style.overflow = prompt ? 'hidden' : '';
+      if (prompt) {
         window.setTimeout(() => this.modalClose()?.nativeElement.focus(), 0);
       }
+      onCleanup(() => {
+        this.document.body.style.overflow = '';
+      });
     });
   }
 
@@ -298,6 +304,10 @@ export class RewardDetail implements OnInit {
 
   protected isClaimable(reward: Reward): boolean {
     return reward.claimable === undefined || reward.claimable === 1 || reward.claimable === true;
+  }
+
+  protected shortfall(reward: Reward): number {
+    return Math.max(0, reward.cost - this.balance());
   }
 
   protected alreadyClaimed(reward: Reward): boolean {

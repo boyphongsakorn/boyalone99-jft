@@ -1,22 +1,8 @@
-<main class="reward-page">
-  <div class="paper-line" aria-hidden="true"></div>
+<a class="skip-link" href="#main-content" [attr.inert]="contactPrompt() ? '' : null">ข้ามไปยังรายละเอียดรางวัล</a>
+<app-site-header [isLoggedIn]="isLoggedIn()" (logout)="logout()" [attr.inert]="contactPrompt() ? '' : null" />
 
-  <header class="site-header">
-    <a class="brand" routerLink="/" aria-label="BoyAlone99 Community home">
-      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-      <span>BoyAlone99 <small>Community</small></span>
-    </a>
-    <div class="header-right">
-      @if (isLoggedIn()) {
-        <a class="profile-link" routerLink="/history">ประวัติ</a>
-        <a class="profile-link" routerLink="/profile">โปรไฟล์ของฉัน</a>
-        <button type="button" class="logout-btn" (click)="logout()">ออกจากระบบ</button>
-      } @else {
-        <a class="login-link" routerLink="/login">Login</a>
-      }
-      <span class="header-note">ของรางวัล / แชร์</span>
-    </div>
-  </header>
+<main class="reward-page" id="main-content" [attr.inert]="contactPrompt() ? '' : null">
+  <div class="paper-line" aria-hidden="true"></div>
 
   @if (reward(); as r) {
     <nav class="crumbs" aria-label="Breadcrumb">
@@ -48,13 +34,13 @@
 
         <div class="contact-warnings">
           @if (missingEmail(r)) {
-            <span class="warning-badge email">⚠ ต้องการ Email <a routerLink="/profile">เพิ่มในโปรไฟล์ ↗</a></span>
+            <span class="warning-badge email">ต้องเพิ่ม Email <a routerLink="/profile">เพิ่มในโปรไฟล์ ↗</a></span>
           }
           @if (missingEpic(r)) {
-            <span class="warning-badge">⚠ ต้องการ Epic ID <a routerLink="/profile">เพิ่มในโปรไฟล์ ↗</a><small>*ต้องแอด BoyAlone99 ล่วงหน้า 3 วัน</small></span>
+            <span class="warning-badge">ต้องเพิ่ม Epic ID <a routerLink="/profile">เพิ่มในโปรไฟล์ ↗</a><small>ต้องแอด BoyAlone99 ล่วงหน้า 3 วัน</small></span>
           }
           @if (missingWarframe(r)) {
-            <span class="warning-badge">⚠ ต้องการ Warframe IGN <a routerLink="/profile">เพิ่มในโปรไฟล์ ↗</a></span>
+            <span class="warning-badge">ต้องเพิ่ม Warframe IGN <a routerLink="/profile">เพิ่มในโปรไฟล์ ↗</a></span>
           }
         </div>
 
@@ -63,6 +49,9 @@
             <h2 id="claim-title">แลกด้วย Alone Coin</h2>
             @if (isLoggedIn()) {
               <p>คุณมี <strong>{{ balance() | number }}</strong> Alone Coin</p>
+              @if (balance() < r.cost) {
+                <a class="claim-hint" routerLink="/alone-coin">ขาดอีก {{ shortfall(r) | number }} AC · วิธีรับเหรียญ</a>
+              }
             } @else {
               <p>ล็อกอินเพื่อเช็คเหรียญและแลกรับ</p>
             }
@@ -132,35 +121,40 @@
   }
 
   <footer class="page-footer">
-    <span>Made with care for the BoyAlone99 community.</span>
-    <span>v1.0</span>
+    <span>© 2026 BoyAlone99 Community</span>
+    <nav class="footer-links" aria-label="ข้อมูลเว็บไซต์">
+      <a routerLink="/terms">ข้อกำหนด</a>
+      <a routerLink="/privacy">ความเป็นส่วนตัว</a>
+    </nav>
   </footer>
 
-  @if (contactPrompt(); as prompt) {
-    <div class="modal-backdrop" (click)="closeContactPrompt()">
+</main>
+
+@if (contactPrompt(); as prompt) {
+    <div class="app-dialog-backdrop" (click)="closeContactPrompt()">
       <div
-        class="modal-card"
+        class="app-dialog-card"
         role="dialog"
         aria-modal="true"
         aria-labelledby="contact-modal-title"
+        aria-describedby="contact-modal-copy"
         (click)="$event.stopPropagation()"
       >
         <button
           #modalClose
           type="button"
-          class="modal-close"
+          class="app-dialog-close"
           (click)="closeContactPrompt()"
-          aria-label="Close"
+          aria-label="ปิดหน้าต่าง"
         >✕</button>
-        <span class="modal-icon" aria-hidden="true">⚠</span>
+        <span class="app-dialog-icon" aria-hidden="true">!</span>
         <h2 id="contact-modal-title">ต้องใช้ {{ contactLabel(prompt.type) }}</h2>
-        <p class="modal-reward">「{{ prompt.rewardTitle }}」</p>
-        <p class="modal-copy">{{ contactAdvice(prompt.type) }}</p>
-        <div class="modal-actions">
-          <button type="button" class="modal-btn primary" (click)="gotoProfile()">ไปหน้าโปรไฟล์ ↗</button>
-          <button type="button" class="modal-btn" (click)="closeContactPrompt()">ปิด</button>
+        <p class="app-dialog-reward">「{{ prompt.rewardTitle }}」</p>
+        <p class="app-dialog-copy" id="contact-modal-copy">{{ contactAdvice(prompt.type) }}</p>
+        <div class="app-dialog-actions">
+          <button type="button" class="app-dialog-btn app-dialog-btn-primary" (click)="gotoProfile()">ไปหน้าโปรไฟล์ ↗</button>
+          <button type="button" class="app-dialog-btn" (click)="closeContactPrompt()">ปิด</button>
         </div>
       </div>
     </div>
   }
-</main>
