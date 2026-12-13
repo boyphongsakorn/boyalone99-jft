@@ -325,6 +325,17 @@
           </div>
           <p class="task-req">ซับช่องด้วย Twitch Prime หรือบัตรเครดิต · รับเหรียญทุกเดือน</p>
 
+          <p class="task-note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.5" />
+              <path d="M12 8.1v.2M12 11v5.2" stroke-linecap="round" />
+            </svg>
+            <span>
+              รับ AC ได้เฉพาะเดือนปัจจุบัน · Twitch ไม่มีฟังก์ชันให้ตรวจจำนวนเดือนที่สมัครต่อเนื่อง
+              ระบบจึงนับเฉพาะเดือนนี้ ไม่ย้อนหลัง
+            </span>
+          </p>
+
           @if (subClaimed()) {
             <span class="task-chip is-done">รับแล้วเดือนนี้</span>
           } @else if (isLoggedIn() && !twitchLinked()) {

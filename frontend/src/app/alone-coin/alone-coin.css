@@ -180,6 +180,23 @@ h1 {
 
 .task-req { color: var(--muted); font-size: 0.92rem; line-height: 1.6; margin: 6px 0 0; max-width: 62ch; }
 
+/* Standing rule for the Twitch Sub task: Twitch exposes no sub-streak API. */
+.task-note {
+  align-items: start;
+  background: var(--gold-soft);
+  border-left: 3px solid #c9ab5f;
+  border-radius: var(--radius-sm);
+  color: #4b3d10;
+  display: flex;
+  font-size: 0.875rem;
+  gap: 8px;
+  line-height: 1.6;
+  margin: 12px 0 0;
+  max-width: 62ch;
+  padding: 8px 10px;
+}
+.task-note svg { flex: 0 0 auto; height: 16px; margin-top: 2px; width: 16px; }
+
 .task-main > .task-chip { margin-top: 10px; }
 .task-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .task-chip {
