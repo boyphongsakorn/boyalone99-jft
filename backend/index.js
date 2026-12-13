@@ -1402,6 +1402,28 @@ const twitchHelix = async (method, path, { params, body, retry = true } = {}) =>
   }
 };
 
+// Twitch caps `first` at 50. Walk the cursor so the dashboard sees the whole
+// UNFULFILLED queue instead of 500ing on an out-of-range page size.
+const listUnfulfilledRedemptions = async (rewardId, maxPages = 4) => {
+  const rows = [];
+  let cursor;
+  for (let page = 0; page < maxPages; page++) {
+    const data = await twitchHelix('get', '/channel_points/custom_rewards/redemptions', {
+      params: {
+        broadcaster_id: process.env.TWITCH_BROADCASTER_ID,
+        reward_id: rewardId,
+        status: 'UNFULFILLED',
+        first: 50,
+        ...(cursor ? { after: cursor } : {}),
+      },
+    });
+    rows.push(...(data.data || []));
+    cursor = data.pagination?.cursor;
+    if (!cursor) break;
+  }
+  return rows;
+};
+
 // App access token (client_credentials) — EventSub webhook subscribe/list requires this,
 // NOT the broadcaster user token. Cached until expiry.
 let appToken = null;
@@ -1650,16 +1672,9 @@ app.get('/admin/twitch/queue', checkAdminAuth, async (req, res) => {
     if (!rewardId || rewardId.startsWith('your_')) {
       return res.json({ configured: false, redemptions: [] });
     }
-    const data = await twitchHelix('get', '/channel_points/custom_rewards/redemptions', {
-      params: {
-        broadcaster_id: process.env.TWITCH_BROADCASTER_ID,
-        reward_id: rewardId,
-        status: 'UNFULFILLED',
-        first: 100,
-      },
-    });
+    const data = await listUnfulfilledRedemptions(rewardId);
     // Mark which ones we already granted AC for (fulfill failed, grant succeeded)
-    const rows = (data.data || []).map((r) => ({
+    const rows = data.map((r) => ({
       id: r.id,
       user_id: r.user_id,
       user_login: r.user_login,
@@ -1699,10 +1714,8 @@ app.post('/admin/twitch/fulfill', checkAdminAuth, async (req, res) => {
     let granted = false;
     if (claims.length === 0) {
       // Find the redemption on Twitch to get the twitch user id
-      const data = await twitchHelix('get', '/channel_points/custom_rewards/redemptions', {
-        params: { broadcaster_id: process.env.TWITCH_BROADCASTER_ID, reward_id: rewardId, status: 'UNFULFILLED', first: 100 },
-      });
-      const redemption = (data.data || []).find((r) => r.id === String(redemptionId));
+      const data = await listUnfulfilledRedemptions(rewardId);
+      const redemption = data.find((r) => r.id === String(redemptionId));
       if (!redemption) return res.status(404).json({ error: 'Redemption not found in UNFULFILLED queue (already fulfilled or fulfilled elsewhere)' });
       const [users] = await pool.query('SELECT id, disabled FROM users WHERE twitch_id = ?', [redemption.user_id]);
       if (users.length === 0) return res.status(404).json({ error: 'Twitch account not linked to any user' });
