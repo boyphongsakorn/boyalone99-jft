@@ -1,22 +1,29 @@
-import { Component, OnInit, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, OnInit, computed, inject, signal, viewChild, type ElementRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
+import { ActivatedRoute, Router } from '@angular/router';
+import { DOCUMENT } from '@angular/common';
 import { environment } from '../../environments/environment';
+
+type AdminTab = 'overview' | 'rewards' | 'users' | 'redemptions' | 'history' | 'settings' | 'sso';
+type Toggle = number | boolean;
+type RewardAccent = 'peach' | 'mint' | 'lilac' | 'gold';
+type ContactType = 'email' | 'epic_id' | 'warframe_ign';
+type RedemptionStatus = 'processing' | 'shipped' | 'delivered' | 'cancelled';
+type ToastTone = 'ok' | 'error';
 
 interface AdminReward {
   id?: number;
   title: string;
   description: string;
   cost: number;
-  accent: string;
+  accent: RewardAccent;
   icon: string;
   stock: number;
-  enabled: number | boolean;
-  claimable?: number | boolean;
-  one_per_user?: number | boolean;
-  contact_type?: 'email' | 'epic_id' | 'warframe_ign' | null;
+  enabled: Toggle;
+  claimable?: Toggle;
+  one_per_user?: Toggle;
+  contact_type?: ContactType | null;
 }
 
 interface AdminUser {
@@ -25,7 +32,7 @@ interface AdminUser {
   email: string | null;
   avatar: string | null;
   alone_coin: number;
-  disabled?: number | boolean;
+  disabled?: Toggle;
   created_at?: string;
 }
 
@@ -33,216 +40,355 @@ interface SsoClient {
   id: number;
   name: string;
   redirect_uri: string;
-  enabled: number | boolean;
+  enabled: Toggle;
   providers?: string[];
   created_at: string;
 }
 
+interface SettingRow {
+  key: string;
+  value: string;
+}
+
+interface RedemptionRow {
+  id: number;
+  user_id?: string | null;
+  username?: string | null;
+  reward_title?: string | null;
+  reward_cost?: number | null;
+  contact_type?: ContactType | null;
+  email?: string | null;
+  epic_username?: string | null;
+  warframe_ign?: string | null;
+  status?: RedemptionStatus | null;
+  redeemed_at?: string | null;
+}
+
+interface CoinRow {
+  id: number;
+  user_id?: string | null;
+  userId?: string | null;
+  username?: string | null;
+  amount: number;
+  reason?: string | null;
+  created_at?: string | null;
+}
+
+interface SubClaimRow {
+  user_id: string;
+  username?: string | null;
+  platform: string;
+  granted_ac?: number | null;
+  claimed_at?: string | null;
+}
+
+interface EventsubSubscription {
+  id?: string;
+  type?: string;
+  status?: string;
+}
+
+interface ChannelReward {
+  id: string;
+  title: string;
+  cost: number;
+  is_enabled?: boolean;
+}
+
+interface QueueRedemption {
+  id: string;
+  user_login?: string;
+  user_id?: string;
+  created_at?: string;
+  already_granted?: boolean;
+}
+
+interface HistoryUser {
+  id: string;
+  username: string;
+  count: number;
+}
+
+interface Toast {
+  text: string;
+  tone: ToastTone;
+}
+
+interface NavItem {
+  id: AdminTab;
+  label: string;
+  count: number | null;
+}
+
+interface OverviewStats {
+  users: number;
+  active: number;
+  disabled: number;
+  coins: number;
+  rewards: number;
+  enabled: number;
+  hidden: number;
+  pending: number;
+  redemptions: number;
+}
+
+const TAB_TITLES: Record<AdminTab, string> = {
+  overview: 'ภาพรวม',
+  rewards: 'รางวัล',
+  users: 'ผู้ใช้',
+  redemptions: 'รายการแลก',
+  history: 'ประวัติ',
+  settings: 'ตั้งค่า',
+  sso: 'SSO Allowlist',
+};
+
+const REDEMPTION_STATUSES: { value: RedemptionStatus; label: string }[] = [
+  { value: 'processing', label: 'กำลังดำเนินการ' },
+  { value: 'shipped', label: 'จัดส่งแล้ว' },
+  { value: 'delivered', label: 'ส่งถึงแล้ว' },
+  { value: 'cancelled', label: 'ยกเลิก' },
+];
+
 @Component({
   selector: 'app-admin',
-  standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [FormsModule],
   templateUrl: './admin.html',
   styleUrl: './admin.css',
 })
 export class Admin implements OnInit {
-  protected readonly tab = signal<'rewards' | 'users' | 'redemptions' | 'history' | 'settings' | 'sso'>('rewards');
+  private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly document = inject(DOCUMENT);
+  private readonly isBrowser = typeof window !== 'undefined';
+
+  private readonly coinDialog = viewChild<ElementRef<HTMLDialogElement>>('coinDialog');
+  private readonly historyDialog = viewChild<ElementRef<HTMLDialogElement>>('historyDialog');
+  private readonly rewardDialog = viewChild<ElementRef<HTMLDialogElement>>('rewardDialog');
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+  protected readonly tab = signal<AdminTab>('overview');
+  protected readonly loading = signal(false);
+  protected readonly loaded = signal(false);
+  protected readonly lastUpdated = signal<Date | null>(null);
+  protected readonly notice = signal<Toast | null>(null);
+
+  protected readonly rewards = signal<AdminReward[]>([]);
+  protected readonly users = signal<AdminUser[]>([]);
+  protected readonly redemptions = signal<RedemptionRow[]>([]);
+  protected readonly coinHistory = signal<CoinRow[]>([]);
+  protected readonly subClaims = signal<SubClaimRow[]>([]);
+  protected readonly ssoClients = signal<SsoClient[]>([]);
+
   protected readonly claimEnabled = signal(true);
   protected readonly alertEnabled = signal(false);
   protected alertMessage = '';
-  protected readonly rewards = signal<AdminReward[]>([]);
-  protected readonly users = signal<AdminUser[]>([]);
-  protected readonly redemptions = signal<any[]>([]);
-  protected readonly coinHistory = signal<any[]>([]);
-  protected readonly subClaims = signal<any[]>([]);
-  protected readonly ssoClients = signal<SsoClient[]>([]);
-  protected redemptionUserFilter = '';
-  protected coinUserFilter = '';
-  protected subUserFilter = '';
-  protected readonly notice = signal<string | null>(null);
-  protected readonly loading = signal(false);
-  protected readonly eventsubStatus = signal<any[] | null>(null);
-  protected readonly channelRewards = signal<any[]>([]);
-  protected channelTitle = 'แลก Alone Coin';
-  protected channelCost = 1000;
 
-  // reward form
-  protected editingId = signal<number | null>(null);
+  /** Keys of rows with an in-flight write, so a control can show busy state. */
+  protected readonly busyKeys = signal<ReadonlySet<string>>(new Set());
+  protected readonly savingSetting = signal<string | null>(null);
+
+  // Reward editor
+  protected readonly editingId = signal<number | null>(null);
+  protected readonly rewardSaving = signal(false);
   protected form: AdminReward = this.emptyForm();
+  protected draggedIndex: number | null = null;
 
-  // coin form (per user)
-  protected coinAmount: Record<string, number> = {};
-  protected coinReason: Record<string, string> = {};
+  // Filters
+  protected readonly rewardQuery = signal('');
+  protected readonly userQuery = signal('');
+  protected readonly userStatus = signal<'all' | 'active' | 'disabled'>('all');
+  protected readonly redemptionQuery = signal('');
+  protected readonly redemptionUserFilter = signal('');
+  protected readonly redemptionStatusFilter = signal<'' | RedemptionStatus>('');
+  protected readonly coinUserFilter = signal('');
+  protected readonly subUserFilter = signal('');
 
-  // per-user coin-history popup
+  // Coin grant dialog
+  protected readonly coinUser = signal<AdminUser | null>(null);
+  protected coinAmount: number | null = null;
+  protected coinReason = '';
+  protected readonly coinError = signal<string | null>(null);
+  protected readonly coinSaving = signal(false);
+
+  // Per-user coin history dialog
   protected readonly historyUser = signal<AdminUser | null>(null);
-  protected readonly historyRows = signal<any[]>([]);
+  protected readonly historyRows = signal<CoinRow[]>([]);
   protected readonly historyLoading = signal(false);
 
-  // sub tenure seed (per user)
-  protected seedMonths: Record<string, number> = {};
-
-  constructor(private http: HttpClient, private router: Router) {}
-
-  async ngOnInit() {
-    if (typeof window !== 'undefined' && !localStorage.getItem('admin_token')) {
-      this.router.navigateByUrl('/auth');
-      return;
-    }
-    await this.refreshAll();
-  }
-
-  private emptyForm(): AdminReward {
-    return { title: '', description: '', cost: 100, accent: 'peach', icon: '✦', stock: 10, enabled: 1, claimable: 1, one_per_user: 0, contact_type: null };
-  }
-
-  protected setTab(t: 'rewards' | 'users' | 'redemptions' | 'history' | 'settings' | 'sso') {
-    this.tab.set(t);
-  }
-
-  protected async toggleClaim(): Promise<void> {
-    const next = !this.claimEnabled();
-    try {
-      await this.http.put(`${environment.apiUrl}/admin/settings/claim_enabled`, { value: next ? '1' : '0' }).toPromise();
-      this.claimEnabled.set(next);
-      this.notice.set(next ? 'Claim reward enabled' : 'Claim reward disabled');
-    } catch (e) {
-      console.error(e);
-      this.notice.set('Failed to update setting');
-    }
-  }
-
-  protected async toggleAlert(): Promise<void> {
-    const next = !this.alertEnabled();
-    try {
-      await this.http.put(`${environment.apiUrl}/admin/settings/alert_enabled`, { value: next ? '1' : '0' }).toPromise();
-      this.alertEnabled.set(next);
-      this.notice.set(next ? 'Alert bar enabled' : 'Alert bar disabled');
-    } catch {
-      this.notice.set('Failed to update alert');
-    }
-  }
-
-  protected async saveAlert(): Promise<void> {
-    try {
-      await this.http.put(`${environment.apiUrl}/admin/settings/alert_message`, { value: this.alertMessage }).toPromise();
-      this.notice.set('Announcement saved');
-    } catch {
-      this.notice.set('Failed to save announcement');
-    }
-  }
-
-  protected async checkEventsub(): Promise<void> {
-    try {
-      const res: any = await this.http.get(`${environment.apiUrl}/eventsub/subscriptions`).toPromise();
-      this.eventsubStatus.set(res?.data ?? []);
-      this.notice.set(`EventSub: ${(res?.data ?? []).length} active subscription(s)`);
-    } catch (e: any) {
-      this.notice.set(e?.error?.error || 'EventSub check failed');
-    }
-  }
-
-  protected async subscribeEventsub(): Promise<void> {
-    try {
-      await this.http.post(`${environment.apiUrl}/eventsub/subscribe`, {}).toPromise();
-      this.notice.set('EventSub subscribed — Twitch will push redemptions');
-      await this.checkEventsub();
-    } catch (e: any) {
-      this.notice.set(e?.error?.error || 'EventSub subscribe failed');
-    }
-  }
-
-  protected async authorizeEventsub(): Promise<void> {
-    try {
-      const res: any = await this.http.get(`${environment.apiUrl}/eventsub/authorize`).toPromise();
-      if (res?.url && typeof window !== 'undefined') window.open(res.url, '_blank');
-      this.notice.set('Opened Twitch authorize — login as broadcaster, then click Subscribe');
-    } catch (e: any) {
-      this.notice.set(e?.error?.error || 'Authorize failed');
-    }
-  }
-
-  protected async loadChannelRewards(): Promise<void> {
-    try {
-      const res: any = await this.http.get(`${environment.apiUrl}/twitch/channel-rewards`).toPromise();
-      this.channelRewards.set(res ?? []);
-      this.notice.set(`Found ${(res ?? []).length} Twitch reward(s)`);
-    } catch (e: any) {
-      this.notice.set(e?.error?.error || 'Load Twitch rewards failed');
-    }
-  }
-
-  // --- Manual Twitch fulfill (retry when auto-fulfill failed, e.g. TTG timeout) ---
-  protected readonly fulfillQueue = signal<any[]>([]);
+  // Settings tab state
+  protected readonly eventsubStatus = signal<EventsubSubscription[] | null>(null);
+  protected readonly channelRewards = signal<ChannelReward[]>([]);
+  protected channelTitle = 'แลก Alone Coin';
+  protected channelCost = 1000;
+  protected readonly fulfillQueue = signal<QueueRedemption[]>([]);
   protected readonly fulfillLoading = signal(false);
   protected manualRedemptionId = '';
 
-  protected async loadFulfillQueue(): Promise<void> {
-    this.fulfillLoading.set(true);
-    try {
-      const res: any = await this.http.get(`${environment.apiUrl}/admin/twitch/queue`).toPromise();
-      if (res && res.configured === false) {
-        this.fulfillQueue.set([]);
-        this.notice.set('TWITCH_CHANNEL_REWARD_ID not configured on backend');
-        return;
-      }
-      this.fulfillQueue.set(res?.redemptions ?? []);
-      this.notice.set(`UNFULFILLED queue: ${(res?.redemptions ?? []).length}`);
-    } catch (e: any) {
-      this.notice.set(e?.error?.error || 'Failed to load Twitch queue');
-    } finally {
-      this.fulfillLoading.set(false);
+  // SSO form
+  protected readonly ssoProviders = ['discord', 'twitch', 'youtube'] as const;
+  protected ssoForm: { name: string; redirect_uri: string; providers: string[] } = {
+    name: '',
+    redirect_uri: '',
+    providers: [...this.ssoProviders],
+  };
+
+  protected readonly redemptionStatuses = REDEMPTION_STATUSES;
+
+  protected readonly pageTitle = computed(() => TAB_TITLES[this.tab()]);
+
+  protected readonly pendingRedemptions = computed(() =>
+    this.redemptions().filter((r) => !r.status || r.status === 'processing'),
+  );
+
+  protected readonly recentCoins = computed(() => this.coinHistory().slice(0, 6));
+
+  protected readonly stats = computed<OverviewStats>(() => {
+    const users = this.users();
+    const rewards = this.rewards();
+    const enabled = rewards.filter((r) => !!r.enabled).length;
+    const disabled = users.filter((u) => !!u.disabled).length;
+    return {
+      users: users.length,
+      active: users.length - disabled,
+      disabled,
+      coins: users.reduce((sum, u) => sum + Number(u.alone_coin || 0), 0),
+      rewards: rewards.length,
+      enabled,
+      hidden: rewards.length - enabled,
+      pending: this.pendingRedemptions().length,
+      redemptions: this.redemptions().length,
+    };
+  });
+
+  protected readonly navItems = computed<NavItem[]>(() => [
+    { id: 'overview', label: 'ภาพรวม', count: null },
+    { id: 'rewards', label: 'รางวัล', count: this.rewards().length },
+    { id: 'users', label: 'ผู้ใช้', count: this.users().length },
+    { id: 'redemptions', label: 'รายการแลก', count: this.stats().pending },
+    { id: 'history', label: 'ประวัติ', count: null },
+    { id: 'settings', label: 'ตั้งค่า', count: null },
+    { id: 'sso', label: 'SSO', count: this.ssoClients().length },
+  ]);
+
+  protected readonly filteredRewards = computed(() => {
+    const q = this.rewardQuery().trim().toLowerCase();
+    if (!q) return this.rewards();
+    return this.rewards().filter((r) =>
+      [r.title, r.description, String(r.id ?? '')].some((v) => (v ?? '').toLowerCase().includes(q)),
+    );
+  });
+
+  protected readonly filteredUsers = computed(() => {
+    const q = this.userQuery().trim().toLowerCase();
+    const status = this.userStatus();
+    return this.users().filter((u) => {
+      if (status === 'active' && u.disabled) return false;
+      if (status === 'disabled' && !u.disabled) return false;
+      if (!q) return true;
+      return [u.username, u.email ?? '', u.id].some((v) => v.toLowerCase().includes(q));
+    });
+  });
+
+  protected readonly redemptionUsers = computed(() => this.historyUsers(this.redemptions()));
+  protected readonly coinUsers = computed(() => this.historyUsers(this.coinHistory()));
+  protected readonly subClaimUsers = computed(() => this.historyUsers(this.subClaims()));
+
+  protected readonly filteredRedemptions = computed(() => {
+    const user = this.redemptionUserFilter();
+    const status = this.redemptionStatusFilter();
+    const q = this.redemptionQuery().trim().toLowerCase();
+    return this.redemptions().filter((r) => {
+      if (user && String(r.user_id ?? '') !== user) return false;
+      if (status && (r.status ?? 'processing') !== status) return false;
+      if (!q) return true;
+      return [
+        r.username ?? '',
+        r.user_id ?? '',
+        r.reward_title ?? '',
+        r.email ?? '',
+        r.epic_username ?? '',
+        r.warframe_ign ?? '',
+        String(r.id),
+      ].some((v) => v.toLowerCase().includes(q));
+    });
+  });
+
+  protected readonly coinHistoryQuery = signal('');
+
+  protected readonly filteredCoinHistory = computed(() => {
+    const user = this.coinUserFilter();
+    const q = this.coinHistoryQuery().trim().toLowerCase();
+    return this.coinHistory().filter((h) => {
+      if (user && String(h.user_id ?? h.userId ?? '') !== user) return false;
+      if (!q) return true;
+      return [h.username ?? '', h.reason ?? '', String(h.amount)].some((v) =>
+        v.toLowerCase().includes(q),
+      );
+    });
+  });
+
+  protected readonly filteredSubClaims = computed(() => {
+    const user = this.subUserFilter();
+    return this.subClaims().filter((s) => !user || String(s.user_id) === user);
+  });
+
+  async ngOnInit(): Promise<void> {
+    if (!this.isBrowser) return;
+    const requested = this.route.snapshot.queryParamMap.get('tab');
+    if (requested && requested in TAB_TITLES) {
+      this.tab.set(requested as AdminTab);
     }
+    this.syncTitle();
+    await this.refreshAll();
   }
 
-  protected async fulfillRedemption(redemptionId: string): Promise<void> {
-    if (!redemptionId) {
-      this.notice.set('Enter a redemption ID');
-      return;
-    }
-    try {
-      const res: any = await this.http
-        .post(`${environment.apiUrl}/admin/twitch/fulfill`, { redemptionId })
-        .toPromise();
-      this.notice.set(res?.granted ? `Granted AC + fulfilled ${redemptionId}` : `Fulfilled ${redemptionId} (AC was already granted)`);
-      this.manualRedemptionId = '';
-      await this.loadFulfillQueue();
-    } catch (e: any) {
-      this.notice.set(e?.error?.error || 'Manual fulfill failed');
-    }
+  // --- Navigation -------------------------------------------------------
+
+  protected setTab(next: AdminTab): void {
+    this.tab.set(next);
+    this.syncTitle();
+    if (!this.isBrowser) return;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab: next === 'overview' ? null : next },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
-  protected async createChannelReward(): Promise<void> {
-    if (!this.channelTitle.trim() || !(this.channelCost >= 1)) {
-      this.notice.set('Enter reward title and cost >= 1');
-      return;
-    }
-    try {
-      const res: any = await this.http.post(`${environment.apiUrl}/admin/twitch/channel-rewards`, { title: this.channelTitle.trim(), cost: Math.floor(this.channelCost) }).toPromise();
-      this.notice.set(`Created Twitch reward "${res.title}" (${res.id}) — set TWITCH_CHANNEL_REWARD_ID=${res.id} in backend env`);
-      await this.loadChannelRewards();
-    } catch (e: any) {
-      this.notice.set(e?.error?.error || 'Create Twitch reward failed');
-    }
+  private syncTitle(): void {
+    const title = `${this.pageTitle()} | BoyAlone99 Admin`;
+    this.document.title = title;
+  }
+
+  protected goToRedemptions(status: '' | RedemptionStatus = ''): void {
+    this.redemptionStatusFilter.set(status);
+    this.setTab('redemptions');
+  }
+
+  protected startCreateAndOpen(): void {
+    this.setTab('rewards');
+    this.startCreate();
   }
 
   protected logout(): void {
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('admin_token');
-    }
-    this.router.navigateByUrl('/auth');
+    if (this.isBrowser) localStorage.removeItem('admin_token');
+    void this.router.navigateByUrl('/auth');
   }
 
-  async refreshAll() {
+  // --- Loading ----------------------------------------------------------
+
+  async refreshAll(): Promise<void> {
     this.loading.set(true);
     try {
       const [rewards, users, redemptions, coins, settings, subs, sso] = await Promise.all([
         this.http.get<AdminReward[]>(`${environment.apiUrl}/rewards`).toPromise(),
         this.http.get<AdminUser[]>(`${environment.apiUrl}/admin/users`).toPromise(),
-        this.http.get<any[]>(`${environment.apiUrl}/admin/redemptions`).toPromise(),
-        this.http.get<any[]>(`${environment.apiUrl}/admin/coin-history`).toPromise(),
-        this.http.get<any[]>(`${environment.apiUrl}/admin/settings`).toPromise(),
-        this.http.get<any[]>(`${environment.apiUrl}/admin/sub-claims`).toPromise().catch(() => null),
+        this.http.get<RedemptionRow[]>(`${environment.apiUrl}/admin/redemptions`).toPromise(),
+        this.http.get<CoinRow[]>(`${environment.apiUrl}/admin/coin-history`).toPromise(),
+        this.http.get<SettingRow[]>(`${environment.apiUrl}/admin/settings`).toPromise(),
+        this.http.get<SubClaimRow[]>(`${environment.apiUrl}/admin/sub-claims`).toPromise().catch(() => null),
         this.http.get<SsoClient[]>(`${environment.apiUrl}/admin/sso/clients`).toPromise().catch(() => []),
       ]);
       if (rewards) this.rewards.set(rewards);
@@ -253,323 +399,609 @@ export class Admin implements OnInit {
       if (sso) this.ssoClients.set(sso);
       this.pruneHistoryFilters();
       if (settings) {
-        const row: any = (settings as any[]).find((s: any) => s.key === 'claim_enabled');
-        this.claimEnabled.set(!row || row.value !== '0');
-        const alertRow: any = (settings as any[]).find((s: any) => s.key === 'alert_enabled');
-        this.alertEnabled.set(alertRow?.value === '1');
-        const msgRow: any = (settings as any[]).find((s: any) => s.key === 'alert_message');
-        this.alertMessage = msgRow?.value || '';
+        const claim = settings.find((s) => s.key === 'claim_enabled');
+        this.claimEnabled.set(!claim || claim.value !== '0');
+        const alert = settings.find((s) => s.key === 'alert_enabled');
+        this.alertEnabled.set(alert?.value === '1');
+        const message = settings.find((s) => s.key === 'alert_message');
+        this.alertMessage = message?.value ?? '';
       }
-    } catch (e) {
-      console.error(e);
-      this.notice.set('Failed to load admin data. Is backend running?');
+      this.lastUpdated.set(new Date());
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'โหลดข้อมูลไม่สำเร็จ — ตรวจสอบว่า backend ทำงานอยู่', 'error');
     } finally {
       this.loading.set(false);
+      this.loaded.set(true);
     }
   }
 
-  protected startCreate() {
+  // --- Reward editor ----------------------------------------------------
+
+  protected startCreate(): void {
+    this.editingId.set(null);
+    this.form = this.emptyForm();
+    this.openRewardEditor();
+  }
+
+  protected startEdit(reward: AdminReward): void {
+    this.editingId.set(reward.id ?? null);
+    this.form = { ...reward };
+    this.openRewardEditor();
+  }
+
+  private openRewardEditor(): void {
+    if (!this.isBrowser) return;
+    setTimeout(() => this.showDialog(this.rewardDialog(), '#reward-title'), 0);
+  }
+
+  protected closeRewardEditor(): void {
+    this.rewardDialog()?.nativeElement.close();
     this.editingId.set(null);
     this.form = this.emptyForm();
   }
 
-  protected startEdit(r: AdminReward) {
-    this.editingId.set(r.id ?? null);
-    this.form = { ...r };
+  protected toggleForm(field: 'enabled' | 'claimable' | 'one_per_user'): void {
+    this.form[field] = this.form[field] ? 0 : 1;
   }
 
-  protected async saveReward() {
-    if (!this.form.title || this.form.cost === undefined) {
-      this.notice.set('Title and cost are required');
+  protected async saveReward(): Promise<void> {
+    const title = this.form.title.trim();
+    if (!title) {
+      this.notify('ต้องใส่ชื่อรางวัล', 'error');
       return;
     }
+    if (!Number.isFinite(this.form.cost)) {
+      this.notify('ต้องใส่ราคาเป็นตัวเลข', 'error');
+      return;
+    }
+    this.rewardSaving.set(true);
+    const payload = { ...this.form, title };
     try {
       if (this.editingId() === null) {
         const created = await this.http
-          .post<AdminReward>(`${environment.apiUrl}/admin/rewards`, this.form)
+          .post<AdminReward>(`${environment.apiUrl}/admin/rewards`, payload)
           .toPromise();
-        if (created) this.rewards.update((v) => [...v, created]);
-        this.notice.set(`Created "${this.form.title}"`);
+        if (created) this.rewards.update((list) => [...list, created]);
+        this.notify(`เพิ่มรางวัล “${title}” แล้ว`, 'ok');
       } else {
         const updated = await this.http
-          .put<AdminReward>(`${environment.apiUrl}/admin/rewards/${this.editingId()}`, this.form)
+          .put<AdminReward>(`${environment.apiUrl}/admin/rewards/${this.editingId()}`, payload)
           .toPromise();
-        if (updated)
-          this.rewards.update((v) => v.map((x) => (x.id === updated.id ? updated : x)));
-        this.notice.set(`Updated "${this.form.title}"`);
+        if (updated) {
+          this.rewards.update((list) => list.map((r) => (r.id === updated.id ? updated : r)));
+        }
+        this.notify(`บันทึก “${title}” แล้ว`, 'ok');
       }
-      this.startCreate();
-    } catch (e) {
-      console.error(e);
-      this.notice.set('Save failed');
+      this.editingId.set(null);
+      this.form = this.emptyForm();
+      this.rewardDialog()?.nativeElement.close();
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'บันทึกรางวัลไม่สำเร็จ', 'error');
+    } finally {
+      this.rewardSaving.set(false);
     }
   }
 
-  protected draggedIndex: number | null = null;
-
-  protected onDragStart(index: number) {
+  protected onDragStart(index: number): void {
     this.draggedIndex = index;
   }
 
-  protected onDragOver(event: DragEvent) {
+  protected onDragOver(event: DragEvent): void {
     event.preventDefault();
   }
 
-  protected async onDrop(index: number) {
+  protected async onDrop(index: number): Promise<void> {
     if (this.draggedIndex === null) return;
-    const current = [...this.rewards()];
-    const [moved] = current.splice(this.draggedIndex, 1);
-    current.splice(index, 0, moved);
-    this.rewards.set(current);
+    const next = [...this.rewards()];
+    const [moved] = next.splice(this.draggedIndex, 1);
+    next.splice(index, 0, moved);
     this.draggedIndex = null;
+    await this.persistOrder(next);
+  }
 
+  /** Keyboard/tap alternative to dragging a reward row. */
+  protected async moveReward(index: number, delta: -1 | 1): Promise<void> {
+    const next = [...this.rewards()];
+    const target = index + delta;
+    if (target < 0 || target >= next.length) return;
+    const [row] = next.splice(index, 1);
+    next.splice(target, 0, row);
+    await this.persistOrder(next);
+  }
+
+  private async persistOrder(next: AdminReward[]): Promise<void> {
+    this.rewards.set(next);
     try {
-      const order = current.map((r) => r.id);
       const updated = await this.http
-        .put<AdminReward[]>(`${environment.apiUrl}/admin/rewards/reorder`, { order })
+        .put<AdminReward[]>(`${environment.apiUrl}/admin/rewards/reorder`, {
+          order: next.map((r) => r.id),
+        })
         .toPromise();
       if (updated) this.rewards.set(updated);
-      this.notice.set('Order updated');
-    } catch (e) {
-      this.notice.set('Reorder failed');
+      this.notify('อัปเดตลำดับรางวัลแล้ว', 'ok');
+    } catch {
+      this.notify('จัดลำดับไม่สำเร็จ — โหลดข้อมูลใหม่แล้ว', 'error');
       await this.refreshAll();
     }
   }
 
-  protected async toggleClaimable(r: AdminReward) {
-    if (r.id === undefined) return;
-    const full = this.rewards().find((x) => x.id === r.id);
+  protected async toggleReward(reward: AdminReward, field: 'enabled' | 'claimable' | 'one_per_user'): Promise<void> {
+    if (reward.id === undefined) return;
+    const key = `reward:${reward.id}:${field}`;
+    if (this.isBusy(key)) return;
+    const full = this.rewards().find((r) => r.id === reward.id);
     if (!full) return;
-    const next: 0 | 1 = full.claimable ? 0 : 1;
-    this.rewards.update((v) => v.map((x) => (x.id === r.id ? { ...x, claimable: next } : x)));
+    const previous = full[field];
+    const next: 0 | 1 = previous ? 0 : 1;
+    this.markBusy(key);
+    this.rewards.update((list) =>
+      list.map((r) => (r.id === reward.id ? { ...r, [field]: next } : r)),
+    );
     try {
       const updated = await this.http
-        .put<AdminReward>(`${environment.apiUrl}/admin/rewards/${r.id}`, { ...full, claimable: next })
+        .put<AdminReward>(`${environment.apiUrl}/admin/rewards/${reward.id}`, { ...full, [field]: next })
         .toPromise();
-      if (updated) this.rewards.update((v) => v.map((x) => (x.id === updated.id ? updated : x)));
-      this.notice.set(next ? `"${r.title}" claimable` : `"${r.title}" not claimable`);
-    } catch {
-      this.rewards.update((v) => v.map((x) => (x.id === r.id ? { ...x, claimable: full.claimable } : x)));
-      this.notice.set('Toggle failed');
+      if (updated) this.rewards.update((list) => list.map((r) => (r.id === updated.id ? updated : r)));
+    } catch (error) {
+      this.rewards.update((list) =>
+        list.map((r) => (r.id === reward.id ? { ...r, [field]: previous } : r)),
+      );
+      this.notify(this.readError(error) ?? 'สลับสถานะรางวัลไม่สำเร็จ', 'error');
+    } finally {
+      this.clearBusy(key);
     }
   }
 
-  protected async toggleOnePerUser(r: AdminReward) {
-    if (r.id === undefined) return;
-    const full = this.rewards().find((x) => x.id === r.id);
-    if (!full) return;
-    const next: 0 | 1 = full.one_per_user ? 0 : 1;
-    this.rewards.update((v) => v.map((x) => (x.id === r.id ? { ...x, one_per_user: next } : x)));
+  protected async deleteReward(reward: AdminReward): Promise<void> {
+    if (reward.id === undefined) return;
+    const label = reward.title || `#${reward.id}`;
+    if (!this.confirm(`ลบรางวัล “${label}” ใช่ไหม? การลบย้อนกลับไม่ได้`)) return;
+    try {
+      await this.http.delete(`${environment.apiUrl}/admin/rewards/${reward.id}`).toPromise();
+      this.rewards.update((list) => list.filter((r) => r.id !== reward.id));
+      if (this.editingId() === reward.id) {
+        this.editingId.set(null);
+        this.form = this.emptyForm();
+      }
+      this.notify(`ลบรางวัล “${label}” แล้ว`, 'ok');
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'ลบรางวัลไม่สำเร็จ', 'error');
+    }
+  }
+
+  // --- Users and coins --------------------------------------------------
+
+  protected openCoinDialog(user: AdminUser): void {
+    this.coinUser.set(user);
+    this.coinAmount = 100;
+    this.coinReason = 'admin grant';
+    this.coinError.set(null);
+    this.showDialog(this.coinDialog(), '#coin-amount');
+  }
+
+  protected closeCoinDialog(): void {
+    this.coinDialog()?.nativeElement.close();
+    this.coinUser.set(null);
+  }
+
+  protected setCoinAmount(value: number): void {
+    this.coinAmount = value;
+    this.coinError.set(null);
+  }
+
+  protected async grantCoins(): Promise<void> {
+    const user = this.coinUser();
+    if (!user) return;
+    const amount = Number(this.coinAmount ?? 0);
+    if (!Number.isInteger(amount) || amount === 0) {
+      this.coinError.set('ใส่จำนวนเต็มที่ไม่ใช่ 0 (ค่าติดลบ = หักเหรียญ)');
+      return;
+    }
+    this.coinError.set(null);
+    this.coinSaving.set(true);
+    try {
+      const res = await this.http
+        .post<{ balance: number }>(`${environment.apiUrl}/admin/users/${user.id}/coins`, {
+          amount,
+          reason: this.coinReason.trim() || 'admin grant',
+        })
+        .toPromise();
+      if (res) {
+        this.users.update((list) =>
+          list.map((u) => (u.id === user.id ? { ...u, alone_coin: res.balance } : u)),
+        );
+        if (this.historyUser()?.id === user.id) {
+          this.historyUser.update((u) => (u ? { ...u, alone_coin: res.balance } : u));
+        }
+      }
+      this.notify(`${amount > 0 ? 'เพิ่ม' : 'หัก'} ${this.formatNumber(Math.abs(amount))} AC ให้ ${user.username} แล้ว`, 'ok');
+      this.closeCoinDialog();
+      const coins = await this.http
+        .get<CoinRow[]>(`${environment.apiUrl}/admin/coin-history`)
+        .toPromise();
+      if (coins) {
+        this.coinHistory.set(coins);
+        this.syncHistoryRows();
+      }
+    } catch (error) {
+      this.coinError.set(this.readError(error) ?? 'เติมเหรียญไม่สำเร็จ');
+    } finally {
+      this.coinSaving.set(false);
+    }
+  }
+
+  protected async toggleUserDisabled(user: AdminUser): Promise<void> {
+    const key = `user:${user.id}`;
+    if (this.isBusy(key)) return;
+    const next = user.disabled ? 0 : 1;
+    const previous = user.disabled;
+    this.markBusy(key);
+    this.users.update((list) => list.map((u) => (u.id === user.id ? { ...u, disabled: next } : u)));
     try {
       const updated = await this.http
-        .put<AdminReward>(`${environment.apiUrl}/admin/rewards/${r.id}`, { ...full, one_per_user: next })
+        .put<AdminUser>(`${environment.apiUrl}/admin/users/${encodeURIComponent(user.id)}/disabled`, {
+          disabled: next,
+        })
         .toPromise();
-      if (updated) this.rewards.update((v) => v.map((x) => (x.id === updated.id ? updated : x)));
-      this.notice.set(next ? `"${r.title}" one per user` : `"${r.title}" multiple claims allowed`);
-    } catch {
-      this.rewards.update((v) => v.map((x) => (x.id === r.id ? { ...x, one_per_user: full.one_per_user } : x)));
-      this.notice.set('Toggle failed');
+      if (updated) this.users.update((list) => list.map((u) => (u.id === user.id ? updated : u)));
+      this.notify(`${user.username}: ${next ? 'ระงับการใช้งาน' : 'เปิดใช้งาน'}`, 'ok');
+    } catch (error) {
+      this.users.update((list) =>
+        list.map((u) => (u.id === user.id ? { ...u, disabled: previous } : u)),
+      );
+      this.notify(this.readError(error) ?? 'เปลี่ยนสถานะผู้ใช้ไม่สำเร็จ', 'error');
+    } finally {
+      this.clearBusy(key);
     }
   }
 
-  protected async toggleReward(r: AdminReward) {
-    if (r.id === undefined) return;
-    const next = r.enabled ? 0 : 1;
-    const prev = r.enabled;
-    this.rewards.update((v) => v.map((x) => (x.id === r.id ? { ...x, enabled: next } : x)));
+  protected openHistory(user: AdminUser): void {
+    this.historyUser.set(user);
+    this.historyRows.set(this.rowsFor(user.id));
+    this.historyLoading.set(true);
+    this.http
+      .get<CoinRow[]>(`${environment.apiUrl}/admin/coin-history`)
+      .toPromise()
+      .then((coins) => {
+        if (coins) {
+          this.coinHistory.set(coins);
+          this.historyRows.set(this.rowsFor(user.id));
+        }
+      })
+      .catch(() => {
+        /* keep client-side filtered rows */
+      })
+      .finally(() => {
+        this.historyLoading.set(false);
+        if (this.historyUser()) this.showDialog(this.historyDialog(), '.dialog-actions .btn');
+      });
+  }
+
+  protected closeHistory(): void {
+    this.historyDialog()?.nativeElement.close();
+    this.historyUser.set(null);
+    this.historyRows.set([]);
+  }
+
+  private rowsFor(userId: string): CoinRow[] {
+    return this.coinHistory().filter((h) => String(h.user_id ?? h.userId ?? '') === String(userId));
+  }
+
+  private syncHistoryRows(): void {
+    const user = this.historyUser();
+    if (user) this.historyRows.set(this.rowsFor(user.id));
+  }
+
+  // --- Redemptions ------------------------------------------------------
+
+  protected async updateRedemptionStatus(id: number, status: string): Promise<void> {
+    const key = `redemption:${id}`;
+    if (this.isBusy(key)) return;
+    this.markBusy(key);
     try {
-      const updated = await this.http
-        .put<AdminReward>(`${environment.apiUrl}/admin/rewards/${r.id}`, { ...r, enabled: next })
+      await this.http
+        .put(`${environment.apiUrl}/admin/redemptions/${id}/status`, { status })
         .toPromise();
-      if (updated) this.rewards.update((v) => v.map((x) => (x.id === updated.id ? updated : x)));
-      this.notice.set(next ? `"${r.title}" enabled` : `"${r.title}" disabled`);
-    } catch (e) {
-      this.rewards.update((v) => v.map((x) => (x.id === r.id ? { ...x, enabled: prev } : x)));
-      this.notice.set('Toggle failed');
-    }
-  }
-
-  protected async deleteReward(id?: number) {
-    if (id === undefined) return;
-    if (typeof window !== 'undefined' && !window.confirm('Delete this reward?')) return;
-    try {
-      await this.http.delete(`${environment.apiUrl}/admin/rewards/${id}`).toPromise();
-      this.rewards.update((v) => v.filter((x) => x.id !== id));
-      this.notice.set('Reward deleted');
-    } catch (e) {
-      console.error(e);
-      this.notice.set('Delete failed');
-    }
-  }
-
-  protected async rollbackCoin(id: number) {
-    if (typeof window !== 'undefined' && !window.confirm(`Rollback coin entry #${id}? Balance will be reversed.`)) return;
-    try {
-      const res: any = await this.http.post(`${environment.apiUrl}/admin/coin-history/${id}/rollback`, {}).toPromise();
-      this.notice.set(`Rolled back coin #${id} (${res.reverted} AC). New balance ${res.balance} AC${res.freedClaim ? ` — freed ${res.freedClaim}, user can re-claim` : ''}`);
+      this.notify(`อัปเดตรายการ #${id} เป็น “${this.statusLabel(status)}”`, 'ok');
       await this.refreshHistory();
-    } catch (e: any) {
-      this.notice.set(e?.error?.error || 'Rollback failed');
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'อัปเดตสถานะไม่สำเร็จ', 'error');
+      await this.refreshHistory();
+    } finally {
+      this.clearBusy(key);
     }
   }
 
-  protected async loadSubClaims(): Promise<void> {
+  protected async rollbackRedemption(id: number): Promise<void> {
+    if (!this.confirm(`ย้อนรายการแลก #${id} ใช่ไหม? ระบบจะคืน AC และคืนสต็อก`)) return;
     try {
-      const res: any = await this.http.get(`${environment.apiUrl}/admin/sub-claims`).toPromise();
-      this.subClaims.set(res ?? []);
-    } catch (e: any) {
-      this.notice.set(e?.error?.error || 'Load sub claims failed');
+      const res = await this.http
+        .post<{ refunded?: number }>(`${environment.apiUrl}/admin/redemptions/${id}/rollback`, {})
+        .toPromise();
+      this.notify(`ย้อนรายการ #${id} แล้ว — คืน ${this.formatNumber(res?.refunded ?? 0)} AC`, 'ok');
+      await this.refreshHistory();
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'ย้อนรายการไม่สำเร็จ', 'error');
     }
   }
 
-  private historyMatch(h: any, userId: string): boolean {
-    if (!userId) return true;
-    const id = h?.user_id ?? h?.userId;
-    if (id === undefined || id === null) return false;
-    return String(id) === String(userId);
-  }
+  // --- Coin history -----------------------------------------------------
 
-  protected filteredRedemptions(): any[] {
-    return this.redemptions().filter((h) => this.historyMatch(h, this.redemptionUserFilter));
-  }
-
-  protected filteredCoinHistory(): any[] {
-    return this.coinHistory().filter((h) => this.historyMatch(h, this.coinUserFilter));
-  }
-
-  protected filteredSubClaims(): any[] {
-    return this.subClaims().filter((h) => this.historyMatch(h, this.subUserFilter));
-  }
-
-  private historyUsers(rows: any[]): { id: string; username: string; count: number }[] {
-    // Only users that actually appear in this box's history rows.
-    const nameById = new Map<string, string>();
-    for (const u of this.users()) nameById.set(String(u.id), u.username);
-    const map = new Map<string, { username: string; count: number }>();
-    for (const h of rows) {
-      const id = h?.user_id ?? h?.userId;
-      if (id === undefined || id === null || id === '') continue;
-      const key = String(id);
-      const entry = map.get(key);
-      const label = nameById.get(key) || h?.username || h?.twitch_username || key;
-      if (entry) entry.count += 1;
-      else map.set(key, { username: label, count: 1 });
+  protected async rollbackCoin(id: number): Promise<void> {
+    if (!this.confirm(`ย้อนรายการเหรียญ #${id} ใช่ไหม? ยอดคงเหลือจะถูกกลับรายการ`)) return;
+    try {
+      const res = await this.http
+        .post<{ reverted?: number; balance?: number; freedClaim?: string | null }>(
+          `${environment.apiUrl}/admin/coin-history/${id}/rollback`,
+          {},
+        )
+        .toPromise();
+      this.notify(
+        `ย้อนรายการ #${id} แล้ว (${this.formatNumber(res?.reverted ?? 0)} AC) · คงเหลือ ${this.formatNumber(res?.balance ?? 0)} AC`,
+        'ok',
+      );
+      await this.refreshHistory();
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'ย้อนรายการไม่สำเร็จ', 'error');
     }
-    return [...map.entries()]
-      .map(([id, v]) => ({ id, username: v.username, count: v.count }))
-      .sort((a, b) => a.username.localeCompare(b.username));
   }
 
-  protected redemptionUsers(): { id: string; username: string; count: number }[] {
-    return this.historyUsers(this.redemptions());
-  }
-
-  protected coinUsers(): { id: string; username: string; count: number }[] {
-    return this.historyUsers(this.coinHistory());
-  }
-
-  protected subClaimUsers(): { id: string; username: string; count: number }[] {
-    return this.historyUsers(this.subClaims());
-  }
-
-  private pruneHistoryFilters(): void {
-    // Drop a selected user if they no longer have history in that box
-    // (e.g. after rollback/refresh) so the list never sits on 0 rows.
-    const valid = (list: { id: string }[], current: string) =>
-      !current || list.some((u) => u.id === current) ? current : '';
-    this.redemptionUserFilter = valid(this.redemptionUsers(), this.redemptionUserFilter);
-    this.coinUserFilter = valid(this.coinUsers(), this.coinUserFilter);
-    this.subUserFilter = valid(this.subClaimUsers(), this.subUserFilter);
-  }
-
-  protected async revokeSubClaim(userId: string, platform: string) {
+  protected async revokeSubClaim(userId: string, platform: string): Promise<void> {
     const monthKey = (platform.split(':')[1] || '').trim();
-    if (typeof window !== 'undefined' && !window.confirm(`Revoke sub claim ${platform} for ${userId}? Coins reversed, user CANNOT re-claim.`)) return;
+    if (!this.confirm(`เพิกถอนสิทธิ์ Sub ${platform} ของ ${userId} ใช่ไหม? คืน AC และผู้ใช้จะรับซ้ำไม่ได้`)) return;
     try {
-      const res: any = await this.http.post(`${environment.apiUrl}/admin/sub-claims/revoke`, { userId, monthKey: /^\d{4}-\d{2}$/.test(monthKey) ? monthKey : undefined }).toPromise();
-      this.notice.set(`Revoked sub ${res.monthKey} for ${userId} (${res.reverted} AC). No re-claim.`);
+      const res = await this.http
+        .post<{ monthKey?: string; reverted?: number }>(
+          `${environment.apiUrl}/admin/sub-claims/revoke`,
+          { userId, monthKey: /^\d{4}-\d{2}$/.test(monthKey) ? monthKey : undefined },
+        )
+        .toPromise();
+      this.notify(`เพิกถอน Sub ${res?.monthKey ?? monthKey} แล้ว (${this.formatNumber(res?.reverted ?? 0)} AC)`, 'ok');
       await this.refreshHistory();
-    } catch (e: any) {
-      this.notice.set(e?.error?.error || 'Sub revoke failed');
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'เพิกถอน Sub ไม่สำเร็จ', 'error');
     }
   }
 
-  protected async resetSubClaim(userId: string, platform: string) {
+  protected async resetSubClaim(userId: string, platform: string): Promise<void> {
     const monthKey = (platform.split(':')[1] || '').trim();
-    if (typeof window !== 'undefined' && !window.confirm(`Reset sub claim ${platform} for ${userId}? User can re-claim that month.`)) return;
+    if (!this.confirm(`รีเซ็ต Sub ${platform} ของ ${userId} ใช่ไหม? ผู้ใช้จะรับเดือนนั้นใหม่ได้`)) return;
     try {
-      const res: any = await this.http.post(`${environment.apiUrl}/admin/sub-claims/reset`, { userId, monthKey: /^\d{4}-\d{2}$/.test(monthKey) ? monthKey : undefined }).toPromise();
-      this.notice.set(`Reset sub ${res.monthKey} for ${userId} (${res.reverted} AC). User can re-claim now.`);
+      const res = await this.http
+        .post<{ monthKey?: string; reverted?: number }>(
+          `${environment.apiUrl}/admin/sub-claims/reset`,
+          { userId, monthKey: /^\d{4}-\d{2}$/.test(monthKey) ? monthKey : undefined },
+        )
+        .toPromise();
+      this.notify(`รีเซ็ต Sub ${res?.monthKey ?? monthKey} แล้ว (${this.formatNumber(res?.reverted ?? 0)} AC)`, 'ok');
       await this.refreshHistory();
-    } catch (e: any) {
-      this.notice.set(e?.error?.error || 'Sub reset failed');
-    }
-  }
-
-  protected async seedSubTenure(user: { id: string; username: string }) {
-    this.notice.set('Tenure seeding is now deprecated. Rewards are flat 200 AC monthly.');
-  }
-
-  protected async updateRedemptionStatus(id: number, status: string) {
-    try {
-      await this.http.put(`${environment.apiUrl}/admin/redemptions/${id}/status`, { status }).toPromise();
-      this.notice.set(`Redemption #${id} updated to ${status}`);
-      await this.refreshHistory();
-    } catch (e: any) {
-      this.notice.set(e?.error?.error || 'Status update failed');
-    }
-  }
-
-  protected async rollbackRedemption(id: number) {
-    if (typeof window !== 'undefined' && !window.confirm(`Rollback redemption #${id}? Cost will be refunded.`)) return;
-    try {
-      const res: any = await this.http.post(`${environment.apiUrl}/admin/redemptions/${id}/rollback`, {}).toPromise();
-      this.notice.set(`Rolled back redeem #${id} (refunded ${res.refunded} AC)`);
-      await this.refreshHistory();
-    } catch (e: any) {
-      this.notice.set(e?.error?.error || 'Rollback failed');
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'รีเซ็ต Sub ไม่สำเร็จ', 'error');
     }
   }
 
   private async refreshHistory(): Promise<void> {
     try {
       const [redemptions, coins, subs] = await Promise.all([
-        this.http.get<any[]>(`${environment.apiUrl}/admin/redemptions`).toPromise(),
-        this.http.get<any[]>(`${environment.apiUrl}/admin/coin-history`).toPromise(),
-        this.http.get<any[]>(`${environment.apiUrl}/admin/sub-claims`).toPromise().catch(() => null),
+        this.http.get<RedemptionRow[]>(`${environment.apiUrl}/admin/redemptions`).toPromise(),
+        this.http.get<CoinRow[]>(`${environment.apiUrl}/admin/coin-history`).toPromise(),
+        this.http.get<SubClaimRow[]>(`${environment.apiUrl}/admin/sub-claims`).toPromise().catch(() => null),
       ]);
       if (redemptions) this.redemptions.set(redemptions);
       if (coins) this.coinHistory.set(coins);
       if (subs) this.subClaims.set(subs);
       this.pruneHistoryFilters();
-    } catch (e) {
-      console.error(e);
+      this.syncHistoryRows();
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'รีเฟรชประวัติไม่สำเร็จ', 'error');
     }
   }
 
-  protected openHistory(user: AdminUser): void {
-    this.historyUser.set(user);
-    this.historyRows.set(this.coinHistory().filter((h) => String(h?.user_id ?? h?.userId ?? '') === String(user.id)));
-    this.historyLoading.set(true);
-    this.http.get<any[]>(`${environment.apiUrl}/admin/coin-history`).toPromise()
-      .then((coins) => {
-        if (coins) {
-          this.coinHistory.set(coins);
-          this.historyRows.set(coins.filter((h) => String(h?.user_id ?? h?.userId ?? '') === String(user.id)));
-        }
-      })
-      .catch(() => { /* keep client-side filtered rows */ })
-      .finally(() => this.historyLoading.set(false));
+  private pruneHistoryFilters(): void {
+    const keep = (list: HistoryUser[], current: string): string =>
+      !current || list.some((u) => u.id === current) ? current : '';
+    this.redemptionUserFilter.set(keep(this.redemptionUsers(), this.redemptionUserFilter()));
+    this.coinUserFilter.set(keep(this.coinUsers(), this.coinUserFilter()));
+    this.subUserFilter.set(keep(this.subClaimUsers(), this.subUserFilter()));
   }
 
-  protected closeHistory(): void {
-    this.historyUser.set(null);
-    this.historyRows.set([]);
+  private historyUsers(rows: (RedemptionRow | CoinRow | SubClaimRow)[]): HistoryUser[] {
+    const nameById = new Map<string, string>();
+    for (const user of this.users()) nameById.set(String(user.id), user.username);
+    const map = new Map<string, { username: string; count: number }>();
+    for (const row of rows) {
+      const id = row.user_id ?? ('userId' in row ? row.userId : null);
+      if (id === undefined || id === null || id === '') continue;
+      const key = String(id);
+      const entry = map.get(key);
+      const label = nameById.get(key) || row.username || key;
+      if (entry) entry.count += 1;
+      else map.set(key, { username: label, count: 1 });
+    }
+    return [...map.entries()]
+      .map(([id, value]) => ({ id, username: value.username, count: value.count }))
+      .sort((a, b) => a.username.localeCompare(b.username));
   }
 
-  // SSO Client helpers
-  protected readonly ssoProviders = ['discord', 'twitch', 'youtube'] as const;
-  protected ssoForm: { name: string; redirect_uri: string; providers: string[] } = { name: '', redirect_uri: '', providers: [...this.ssoProviders] };
+  // --- Settings ---------------------------------------------------------
+
+  protected async toggleClaim(): Promise<void> {
+    const next = !this.claimEnabled();
+    this.savingSetting.set('claim');
+    try {
+      await this.http
+        .put(`${environment.apiUrl}/admin/settings/claim_enabled`, { value: next ? '1' : '0' })
+        .toPromise();
+      this.claimEnabled.set(next);
+      this.notify(next ? 'เปิดให้แลกรางวัลแล้ว' : 'ปิดการแลกรางวัลแล้ว', 'ok');
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'บันทึกการตั้งค่าไม่สำเร็จ', 'error');
+    } finally {
+      this.savingSetting.set(null);
+    }
+  }
+
+  protected async toggleAlert(): Promise<void> {
+    const next = !this.alertEnabled();
+    this.savingSetting.set('alert');
+    try {
+      await this.http
+        .put(`${environment.apiUrl}/admin/settings/alert_enabled`, { value: next ? '1' : '0' })
+        .toPromise();
+      this.alertEnabled.set(next);
+      this.notify(next ? 'เปิดแถบประกาศแล้ว' : 'ปิดแถบประกาศแล้ว', 'ok');
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'บันทึกแถบประกาศไม่สำเร็จ', 'error');
+    } finally {
+      this.savingSetting.set(null);
+    }
+  }
+
+  protected async saveAlert(): Promise<void> {
+    this.savingSetting.set('alert-message');
+    try {
+      await this.http
+        .put(`${environment.apiUrl}/admin/settings/alert_message`, { value: this.alertMessage })
+        .toPromise();
+      this.notify('บันทึกข้อความประกาศแล้ว', 'ok');
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'บันทึกข้อความประกาศไม่สำเร็จ', 'error');
+    } finally {
+      this.savingSetting.set(null);
+    }
+  }
+
+  protected async checkEventsub(): Promise<void> {
+    this.savingSetting.set('eventsub-check');
+    try {
+      const res = await this.http
+        .get<{ data?: EventsubSubscription[] }>(`${environment.apiUrl}/eventsub/subscriptions`)
+        .toPromise();
+      const list = res?.data ?? [];
+      this.eventsubStatus.set(list);
+      this.notify(`EventSub: ${list.length} subscription`, list.length > 0 ? 'ok' : 'error');
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'ตรวจสอบ EventSub ไม่สำเร็จ', 'error');
+    } finally {
+      this.savingSetting.set(null);
+    }
+  }
+
+  protected async subscribeEventsub(): Promise<void> {
+    this.savingSetting.set('eventsub-subscribe');
+    try {
+      await this.http.post(`${environment.apiUrl}/eventsub/subscribe`, {}).toPromise();
+      this.notify('สมัคร EventSub แล้ว — Twitch จะส่งรายการแลกเข้ามา', 'ok');
+      await this.checkEventsub();
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'สมัคร EventSub ไม่สำเร็จ', 'error');
+    } finally {
+      this.savingSetting.set(null);
+    }
+  }
+
+  protected async authorizeEventsub(): Promise<void> {
+    this.savingSetting.set('eventsub-authorize');
+    try {
+      const res = await this.http
+        .get<{ url?: string }>(`${environment.apiUrl}/eventsub/authorize`)
+        .toPromise();
+      if (res?.url && this.isBrowser) window.open(res.url, '_blank');
+      this.notify('เปิดหน้า Twitch authorize แล้ว — ล็อกอินเป็น broadcaster', 'ok');
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'Authorize ไม่สำเร็จ', 'error');
+    } finally {
+      this.savingSetting.set(null);
+    }
+  }
+
+  protected async loadChannelRewards(): Promise<void> {
+    this.savingSetting.set('channel-list');
+    try {
+      const res = await this.http
+        .get<ChannelReward[]>(`${environment.apiUrl}/twitch/channel-rewards`)
+        .toPromise();
+      this.channelRewards.set(res ?? []);
+      this.notify(`พบรางวัลบน Twitch ${(res ?? []).length} รายการ`, 'ok');
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'โหลดรางวัล Twitch ไม่สำเร็จ', 'error');
+    } finally {
+      this.savingSetting.set(null);
+    }
+  }
+
+  protected async createChannelReward(): Promise<void> {
+    const title = this.channelTitle.trim();
+    if (!title || !(this.channelCost >= 1)) {
+      this.notify('ใส่ชื่อรางวัลและต้นทุนตั้งแต่ 1 ขึ้นไป', 'error');
+      return;
+    }
+    this.savingSetting.set('channel-create');
+    try {
+      const res = await this.http
+        .post<ChannelReward>(`${environment.apiUrl}/admin/twitch/channel-rewards`, {
+          title,
+          cost: Math.floor(this.channelCost),
+        })
+        .toPromise();
+      this.notify(`สร้างรางวัล “${res?.title ?? title}” แล้ว — ตั้ง TWITCH_CHANNEL_REWARD_ID=${res?.id ?? ''}`, 'ok');
+      await this.loadChannelRewards();
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'สร้างรางวัล Twitch ไม่สำเร็จ', 'error');
+    } finally {
+      this.savingSetting.set(null);
+    }
+  }
+
+  protected async loadFulfillQueue(): Promise<void> {
+    this.fulfillLoading.set(true);
+    try {
+      const res = await this.http
+        .get<{ configured?: boolean; redemptions?: QueueRedemption[] }>(
+          `${environment.apiUrl}/admin/twitch/queue`,
+        )
+        .toPromise();
+      if (res?.configured === false) {
+        this.fulfillQueue.set([]);
+        this.notify('ยังไม่ได้ตั้ง TWITCH_CHANNEL_REWARD_ID ที่ backend', 'error');
+        return;
+      }
+      const rows = res?.redemptions ?? [];
+      this.fulfillQueue.set(rows);
+      this.notify(`คิวที่ยังไม่ fulfill: ${rows.length} รายการ`, 'ok');
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'โหลดคิว Twitch ไม่สำเร็จ', 'error');
+    } finally {
+      this.fulfillLoading.set(false);
+    }
+  }
+
+  protected async fulfillRedemption(redemptionId: string): Promise<void> {
+    if (!redemptionId) {
+      this.notify('ใส่ redemption ID ก่อน', 'error');
+      return;
+    }
+    this.savingSetting.set('fulfill');
+    try {
+      const res = await this.http
+        .post<{ granted?: boolean }>(`${environment.apiUrl}/admin/twitch/fulfill`, { redemptionId })
+        .toPromise();
+      this.notify(
+        res?.granted
+          ? `ให้ AC + fulfill ${redemptionId} แล้ว`
+          : `fulfill ${redemptionId} แล้ว (AC ถูกให้ไปก่อนหน้านี้)`,
+        'ok',
+      );
+      this.manualRedemptionId = '';
+      await this.loadFulfillQueue();
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'fulfill ไม่สำเร็จ', 'error');
+    } finally {
+      this.savingSetting.set(null);
+    }
+  }
+
+  // --- SSO --------------------------------------------------------------
 
   protected toggleSsoFormProvider(provider: string): void {
     const has = this.ssoForm.providers.includes(provider);
@@ -578,106 +1010,231 @@ export class Admin implements OnInit {
       : [...this.ssoForm.providers, provider];
   }
 
-  protected clientAllows(c: SsoClient, provider: string): boolean {
-    return (c.providers || []).map((p) => p.toLowerCase()).includes(provider);
+  protected clientAllows(client: SsoClient, provider: string): boolean {
+    return (client.providers || []).map((p) => p.toLowerCase()).includes(provider);
   }
 
-  protected async toggleSsoClientProvider(c: SsoClient, provider: string): Promise<void> {
-    const current = (c.providers || []).map((p) => p.toLowerCase());
+  protected async toggleSsoClientProvider(client: SsoClient, provider: string): Promise<void> {
+    const key = `sso:${client.id}:${provider}`;
+    if (this.isBusy(key)) return;
+    const current = (client.providers || []).map((p) => p.toLowerCase());
     const next = current.includes(provider)
       ? current.filter((p) => p !== provider)
       : [...current, provider];
     if (next.length === 0) {
-      this.notice.set('Select at least one social account');
+      this.notify('ต้องเลือกอย่างน้อย 1 ช่องทาง', 'error');
       return;
     }
-    const prev = c.providers;
-    this.ssoClients.update((v) => v.map((x) => (x.id === c.id ? { ...x, providers: next } : x)));
+    const previous = client.providers;
+    this.markBusy(key);
+    this.ssoClients.update((list) =>
+      list.map((c) => (c.id === client.id ? { ...c, providers: next } : c)),
+    );
     try {
       const updated = await this.http
-        .put<SsoClient>(`${environment.apiUrl}/admin/sso/clients/${c.id}`, { providers: next })
+        .put<SsoClient>(`${environment.apiUrl}/admin/sso/clients/${client.id}`, { providers: next })
         .toPromise();
-      if (updated) this.ssoClients.update((v) => v.map((x) => (x.id === c.id ? updated : x)));
-      this.notice.set(`${c.name}: ${next.join(', ')}`);
-    } catch (e: any) {
-      this.ssoClients.update((v) => v.map((x) => (x.id === c.id ? { ...x, providers: prev } : x)));
-      this.notice.set(e?.error?.error || 'Failed to update providers');
+      if (updated) this.ssoClients.update((list) => list.map((c) => (c.id === client.id ? updated : c)));
+    } catch (error) {
+      this.ssoClients.update((list) =>
+        list.map((c) => (c.id === client.id ? { ...c, providers: previous } : c)),
+      );
+      this.notify(this.readError(error) ?? 'อัปเดตช่องทาง SSO ไม่สำเร็จ', 'error');
+    } finally {
+      this.clearBusy(key);
     }
   }
 
-  protected async saveSsoClient() {
-    if (!this.ssoForm.name.trim() || !this.ssoForm.redirect_uri.trim()) {
-      this.notice.set('Name and redirect URI are required');
+  protected async saveSsoClient(): Promise<void> {
+    const name = this.ssoForm.name.trim();
+    const redirect = this.ssoForm.redirect_uri.trim();
+    if (!name || !redirect) {
+      this.notify('ต้องใส่ชื่อเว็บและ redirect URI', 'error');
       return;
     }
     if (this.ssoForm.providers.length === 0) {
-      this.notice.set('Select at least one social account');
+      this.notify('ต้องเลือกอย่างน้อย 1 ช่องทาง', 'error');
       return;
     }
+    this.savingSetting.set('sso-create');
     try {
-      await this.http.post(`${environment.apiUrl}/admin/sso/clients`, this.ssoForm).toPromise();
-      this.notice.set(`Added SSO client: ${this.ssoForm.name}`);
+      await this.http
+        .post(`${environment.apiUrl}/admin/sso/clients`, { ...this.ssoForm, name, redirect_uri: redirect })
+        .toPromise();
+      this.notify(`เพิ่ม SSO client “${name}” แล้ว`, 'ok');
       this.ssoForm = { name: '', redirect_uri: '', providers: [...this.ssoProviders] };
       await this.refreshSso();
-    } catch (e: any) {
-      this.notice.set(e?.error?.error || 'Failed to add SSO client');
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'เพิ่ม SSO client ไม่สำเร็จ', 'error');
+    } finally {
+      this.savingSetting.set(null);
     }
   }
 
-  protected async deleteSsoClient(id: number) {
+  protected async deleteSsoClient(client: SsoClient): Promise<void> {
+    if (!this.confirm(`ลบ SSO client “${client.name}” ใช่ไหม? เว็บนี้จะล็อกอินผ่าน SSO ไม่ได้อีก`)) return;
     try {
-      await this.http.delete(`${environment.apiUrl}/admin/sso/clients/${id}`).toPromise();
-      this.notice.set('SSO client removed');
+      await this.http.delete(`${environment.apiUrl}/admin/sso/clients/${client.id}`).toPromise();
+      this.notify(`ลบ SSO client “${client.name}” แล้ว`, 'ok');
       await this.refreshSso();
-    } catch (e) {
-      this.notice.set('Delete failed');
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'ลบ SSO client ไม่สำเร็จ', 'error');
     }
   }
 
-  protected async refreshSso() {
-    const sso = await this.http.get<SsoClient[]>(`${environment.apiUrl}/admin/sso/clients`).toPromise();
+  protected async refreshSso(): Promise<void> {
+    const sso = await this.http
+      .get<SsoClient[]>(`${environment.apiUrl}/admin/sso/clients`)
+      .toPromise();
     if (sso) this.ssoClients.set(sso);
   }
 
-  protected async toggleUserDisabled(user: AdminUser) {
-    const next = user.disabled ? 0 : 1;
-    const prev = user.disabled;
-    this.users.update((v) => v.map((u) => (u.id === user.id ? { ...u, disabled: next } : u)));
-    try {
-      const updated = await this.http
-        .put<AdminUser>(`${environment.apiUrl}/admin/users/${encodeURIComponent(user.id)}/disabled`, { disabled: next })
-        .toPromise();
-      if (updated) this.users.update((v) => v.map((u) => (u.id === user.id ? updated : u)));
-      this.notice.set(next ? `${user.username} disabled` : `${user.username} enabled`);
-    } catch (e) {
-      this.users.update((v) => v.map((u) => (u.id === user.id ? { ...u, disabled: prev } : u)));
-      this.notice.set('Toggle user failed');
+  // --- Display helpers --------------------------------------------------
+
+  protected formatNumber(value: number | null | undefined): string {
+    return new Intl.NumberFormat('th-TH').format(Number(value ?? 0));
+  }
+
+  protected formatDate(value: string | null | undefined): string {
+    if (!value) return '—';
+    const parsed = new Date(value.replace(' ', 'T'));
+    if (Number.isNaN(parsed.getTime())) return value;
+    return new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short' }).format(parsed);
+  }
+
+  protected lastUpdatedLabel = computed(() => {
+    const at = this.lastUpdated();
+    if (!at) return '';
+    return `อัปเดต ${new Intl.DateTimeFormat('th-TH', { timeStyle: 'short' }).format(at)}`;
+  });
+
+  protected statusLabel(status: string): string {
+    return REDEMPTION_STATUSES.find((s) => s.value === status)?.label ?? status;
+  }
+
+  protected indexOf(reward: AdminReward): number {
+    return this.rewards().indexOf(reward);
+  }
+
+  /** Delivery detail the reward asked for, or '' when the user left it empty. */
+  protected deliveryValue(row: RedemptionRow): string {
+    switch (row.contact_type) {
+      case 'email':
+        return (row.email ?? '').trim();
+      case 'epic_id':
+        return (row.epic_username ?? '').trim();
+      case 'warframe_ign':
+        return (row.warframe_ign ?? '').trim();
+      default:
+        return '';
     }
   }
 
-  protected async addCoins(user: AdminUser) {
-    const amount = Number(this.coinAmount[user.id] || 0);
-    const reason = this.coinReason[user.id] || 'admin grant';
-    if (!Number.isInteger(amount) || amount === 0) {
-      this.notice.set('Enter a non-zero coin amount');
-      return;
+  protected contactName(type: ContactType | null | undefined): string {
+    switch (type) {
+      case 'email':
+        return 'อีเมล';
+      case 'epic_id':
+        return 'Epic ID';
+      case 'warframe_ign':
+        return 'Warframe IGN';
+      default:
+        return '';
     }
+  }
+  protected statusTone(status: string | null | undefined): string {
+    switch (status) {
+      case 'delivered':
+        return 'is-ok';
+      case 'shipped':
+        return 'is-info';
+      case 'cancelled':
+        return 'is-danger';
+      default:
+        return 'is-warn';
+    }
+  }
+
+  protected userInitial(name: string): string {
+    return (name || '?').trim().charAt(0).toUpperCase();
+  }
+
+  protected isBusy(key: string): boolean {
+    return this.busyKeys().has(key);
+  }
+
+  protected dismissNotice(): void {
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.notice.set(null);
+  }
+
+  protected async copy(text: string, label: string): Promise<void> {
+    if (!this.isBrowser) return;
     try {
-      const res: any = await this.http
-        .post(`${environment.apiUrl}/admin/users/${user.id}/coins`, { amount, reason })
-        .toPromise();
-      this.users.update((v) =>
-        v.map((u) => (u.id === user.id ? { ...u, alone_coin: res.balance } : u))
-      );
-      this.notice.set(`Gave ${amount} AC to ${user.username}`);
-      // refresh coin history
-      const coins = await this.http
-        .get<any[]>(`${environment.apiUrl}/admin/coin-history`)
-        .toPromise();
-      if (coins) this.coinHistory.set(coins);
-    } catch (e) {
-      console.error(e);
-      this.notice.set('Add coin failed');
+      await navigator.clipboard.writeText(text);
+      this.notify(`คัดลอก${label}แล้ว`, 'ok');
+    } catch {
+      this.notify(`คัดลอก${label}ไม่สำเร็จ — เลือกข้อความแล้วกด Ctrl+C`, 'error');
     }
+  }
+
+  // --- Internals --------------------------------------------------------
+
+  private emptyForm(): AdminReward {
+    return {
+      title: '',
+      description: '',
+      cost: 100,
+      accent: 'peach',
+      icon: '✦',
+      stock: 10,
+      enabled: 1,
+      claimable: 1,
+      one_per_user: 0,
+      contact_type: null,
+    };
+  }
+
+  private markBusy(key: string): void {
+    this.busyKeys.update((keys) => new Set(keys).add(key));
+  }
+
+  private clearBusy(key: string): void {
+    this.busyKeys.update((keys) => {
+      const next = new Set(keys);
+      next.delete(key);
+      return next;
+    });
+  }
+
+  private showDialog(ref: ElementRef<HTMLDialogElement> | undefined, focus?: string): void {
+    if (!this.isBrowser || !ref) return;
+    const dialog = ref.nativeElement;
+    if (!dialog.open) dialog.showModal();
+    if (focus && this.isBrowser) {
+      setTimeout(() => dialog.querySelector<HTMLElement>(focus)?.focus(), 0);
+    }
+  }
+
+  private confirm(message: string): boolean {
+    return !this.isBrowser || window.confirm(message);
+  }
+
+  private notify(text: string, tone: ToastTone): void {
+    this.notice.set({ text, tone });
+    if (!this.isBrowser) return;
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.notice.set(null), tone === 'error' ? 9000 : 5000);
+  }
+
+  private readError(error: unknown): string | null {
+    if (typeof error !== 'object' || error === null) return null;
+    const body = (error as { error?: unknown }).error;
+    if (typeof body === 'string') return body;
+    if (typeof body === 'object' && body !== null) {
+      const message = (body as { error?: unknown }).error;
+      if (typeof message === 'string') return message;
+    }
+    return null;
   }
 }

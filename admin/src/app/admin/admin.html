@@ -1,454 +1,1322 @@
-<main class="admin-page">
-  <header class="site-header">
-    <a class="brand" href="/">
+<a class="skip-link" href="#admin-main">ข้ามไปยังเนื้อหา</a>
+
+<div class="admin-shell">
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="BoyAlone99 Admin — กลับหน้าหลัก">
       <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-      <span>BoyAlone99 <small>Admin · local</small></span>
+      <span class="brand-text">
+        <strong>BoyAlone99</strong>
+        <small>Admin console</small>
+      </span>
     </a>
-    <div class="header-right">
-      <span class="header-note">admin / local only</span>
-      <button type="button" class="refresh-btn" (click)="refreshAll()" [disabled]="loading()">↻ Refresh</button>
-      <button type="button" class="logout-btn" (click)="logout()">Logout</button>
-    </div>
-  </header>
 
-  <section class="hero">
-    <div>
-      <p class="eyebrow">หลังบ้าน — จัดการรางวัล & เหรียญ</p>
-      <h1>Admin <em>dashboard.</em></h1>
-      <p class="hero-copy">เพิ่ม / แก้ไข / ลบ reward · เติม Alone Coin ให้ user · ดูรายชื่อ user และประวัติทั้งหมด</p>
-    </div>
-    <nav class="tabs" aria-label="Admin sections">
-      <button type="button" [class.active]="tab() === 'rewards'" (click)="setTab('rewards')">Rewards</button>
-      <button type="button" [class.active]="tab() === 'users'" (click)="setTab('users')">Users ({{ users().length }})</button>
-      <button type="button" [class.active]="tab() === 'redemptions'" (click)="setTab('redemptions')">Redemptions ({{ redemptions().length }})</button>
-      <button type="button" [class.active]="tab() === 'history'" (click)="setTab('history')">History</button>
-      <button type="button" [class.active]="tab() === 'settings'" (click)="setTab('settings')">Settings</button>
-      <button type="button" [class.active]="tab() === 'sso'" (click)="setTab('sso')">SSO Allowlist</button>
-    </nav>
-  </section>
-
-  @if (notice(); as msg) {
-    <p class="notice" role="status">{{ msg }}</p>
-  }
-
-  @if (loading()) {
-    <p class="notice">Loading…</p>
-  }
-
-  @if (tab() === 'rewards') {
-    <section class="panel-grid rewards-layout">
-      <div class="card form-card">
-        <h2>{{ editingId() === null ? 'Add reward' : 'Edit reward #' + editingId() }}</h2>
-        <label>Title<input [(ngModel)]="form.title" placeholder="Reward title" /></label>
-        <label>Description<textarea [(ngModel)]="form.description" rows="3" placeholder="Description"></textarea></label>
-        <div class="row2">
-          <label>Cost (AC)<input type="number" [(ngModel)]="form.cost" /></label>
-          <label>Stock<input type="number" [(ngModel)]="form.stock" /></label>
-        </div>
-        <div class="row2">
-          <label>Accent
-            <select [(ngModel)]="form.accent">
-              <option value="peach">peach</option>
-              <option value="mint">mint</option>
-              <option value="lilac">lilac</option>
-              <option value="gold">gold</option>
-            </select>
-          </label>
-          <label>Icon<input [(ngModel)]="form.icon" placeholder="✦" /></label>
-        </div>
-        <label>Delivery Requirement
-          <select [(ngModel)]="form.contact_type">
-            <option [value]="null">None</option>
-            <option value="email">Email Address</option>
-            <option value="epic_id">Fortnite (Epic Games ID)</option>
-            <option value="warframe_ign">Warframe IGN</option>
-          </select>
-        </label>
-        <div class="setting-row">
-          <span class="setting-info">
-            <b>Enabled</b>
-            <small>{{ form.enabled ? 'Visible to users' : 'Hidden from users' }}</small>
+    <nav class="side-nav" aria-label="เมนูจัดการ">
+      @for (item of navItems(); track item.id) {
+        <button
+          type="button"
+          class="nav-item"
+          [class.is-active]="tab() === item.id"
+          [attr.aria-current]="tab() === item.id ? 'page' : null"
+          (click)="setTab(item.id)"
+        >
+          <span class="nav-icon" aria-hidden="true">
+            @switch (item.id) {
+              @case ('overview') {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                </svg>
+              }
+              @case ('rewards') {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <path d="M4 11h16v9H4z" stroke-linejoin="round" />
+                  <path d="M2.5 7h19v4h-19z" stroke-linejoin="round" />
+                  <path d="M12 7v13" />
+                  <path d="M12 7C10 7 7.5 6 7.5 4.5S9 2.5 10 3.5 12 7 12 7Zm0 0c2 0 4.5-1 4.5-2.5S15 2.5 14 3.5 12 7 12 7Z" stroke-linejoin="round" />
+                </svg>
+              }
+              @case ('users') {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <circle cx="9" cy="8" r="3.2" />
+                  <path d="M3.5 20c0-3 2.5-5 5.5-5s5.5 2 5.5 5" stroke-linecap="round" />
+                  <path d="M16 5.5a3 3 0 0 1 0 5.6M18 20c0-2.2-.8-4-2.2-5" stroke-linecap="round" />
+                </svg>
+              }
+              @case ('redemptions') {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <path d="M3.5 8.5 12 4l8.5 4.5V19a1 1 0 0 1-1 1H4.5a1 1 0 0 1-1-1V8.5Z" stroke-linejoin="round" />
+                  <path d="M3.5 9h17M8 13h8" stroke-linecap="round" />
+                </svg>
+              }
+              @case ('history') {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <circle cx="12" cy="12" r="8.5" />
+                  <path d="M12 7.5V12l3 2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              }
+              @case ('settings') {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke-linecap="round" />
+                  <circle cx="15" cy="7" r="2.2" />
+                  <circle cx="9" cy="17" r="2.2" />
+                </svg>
+              }
+              @case ('sso') {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <path d="M12 3.5 19 6v6c0 4-3 7-7 8.5C8 19 5 16 5 12V6l7-2.5Z" stroke-linejoin="round" />
+                  <path d="m9.5 12 1.8 1.8 3.4-3.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              }
+            }
           </span>
-          <button type="button" role="switch" [attr.aria-checked]="!!form.enabled" class="switch" [class.on]="!!form.enabled" (click)="form.enabled = form.enabled ? 0 : 1">
-            <span class="knob"></span>
-          </button>
-        </div>
-        <div class="setting-row" style="margin-top: 8px;">
-          <span class="setting-info">
-            <b>Claimable</b>
-            <small>{{ form.claimable ? 'Allow redemption' : 'Disable redemption' }}</small>
-          </span>
-          <button type="button" role="switch" [attr.aria-checked]="!!form.claimable" class="switch" [class.on]="!!form.claimable" (click)="form.claimable = form.claimable ? 0 : 1">
-            <span class="knob"></span>
-          </button>
-        </div>
-        <div class="setting-row" style="margin-top: 8px;">
-          <span class="setting-info">
-            <b>One Per User</b>
-            <small>{{ form.one_per_user ? 'Only one per user' : 'Multiple allowed' }}</small>
-          </span>
-          <button type="button" role="switch" [attr.aria-checked]="!!form.one_per_user" class="switch" [class.on]="!!form.one_per_user" (click)="form.one_per_user = form.one_per_user ? 0 : 1">
-            <span class="knob"></span>
-          </button>
-        </div>
-        <div class="form-actions">
-          <button type="button" class="primary" (click)="saveReward()">{{ editingId() === null ? 'Add' : 'Save' }}</button>
-          @if (editingId() !== null) {
-            <button type="button" (click)="startCreate()">Cancel</button>
+          <span class="nav-label">{{ item.label }}</span>
+          @if (item.count !== null) {
+            <span class="nav-count">{{ formatNumber(item.count) }}</span>
           }
-        </div>
-      </div>
+        </button>
+      }
+    </nav>
 
-      <div class="card list-card">
-        <h2>All rewards ({{ rewards().length }})</h2>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>ID</th><th>Title</th><th>Cost</th><th>Stock</th><th>Visible</th><th>Claim</th><th>Limit</th><th></th></tr></thead>
+    <div class="side-foot">
+      <span class="env-note">local admin · ใช้ภายในเท่านั้น</span>
+      <button type="button" class="nav-item" (click)="logout()">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+            <path d="M15 4.5h3.5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H15" stroke-linecap="round" />
+            <path d="M10 8l-4 4 4 4M6 12h9" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </span>
+        <span class="nav-label">ออกจากระบบ</span>
+      </button>
+    </div>
+  </aside>
+
+  <div class="admin-body">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">แผงควบคุม</p>
+        <h1>{{ pageTitle() }}</h1>
+      </div>
+      <div class="topbar-actions">
+        @if (lastUpdatedLabel()) {
+          <span class="updated">{{ lastUpdatedLabel() }}</span>
+        }
+        <button
+          type="button"
+          class="btn btn-sm"
+          (click)="refreshAll()"
+          [disabled]="loading()"
+          [attr.aria-busy]="loading() ? 'true' : null"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M20 12a8 8 0 1 1-2.4-5.7" stroke-linecap="round" />
+            <path d="M20 4v5h-5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          {{ loading() ? 'กำลังโหลด…' : 'รีเฟรช' }}
+        </button>
+        <button type="button" class="btn btn-sm topbar-logout" (click)="logout()">ออกจากระบบ</button>
+      </div>
+    </header>
+
+    <main id="admin-main" class="admin-main" [attr.aria-busy]="loading() ? 'true' : null">
+      @if (!loaded()) {
+        <p class="loading-note" role="status">กำลังโหลดข้อมูลหลังบ้าน…</p>
+      }
+
+      @switch (tab()) {
+        @case ('overview') {
+          <section class="stats" aria-label="สรุปภาพรวม">
+            <article class="stat">
+              <p class="stat-label">ผู้ใช้ทั้งหมด</p>
+              <p class="stat-value">{{ formatNumber(stats().users) }}</p>
+              <p class="stat-hint">ใช้งาน {{ formatNumber(stats().active) }} · ระงับ {{ formatNumber(stats().disabled) }}</p>
+            </article>
+            <article class="stat">
+              <p class="stat-label">Alone Coin ในระบบ</p>
+              <p class="stat-value">{{ formatNumber(stats().coins) }}</p>
+              <p class="stat-hint">รวมจากยอดคงเหลือของผู้ใช้ทุกคน</p>
+            </article>
+            <article class="stat">
+              <p class="stat-label">รางวัลที่เปิดอยู่</p>
+              <p class="stat-value">{{ formatNumber(stats().enabled) }} <span class="stat-hint">/ {{ formatNumber(stats().rewards) }}</span></p>
+              <p class="stat-hint">ซ่อนอยู่ {{ formatNumber(stats().hidden) }} รางวัล</p>
+            </article>
+            <article class="stat">
+              <p class="stat-label">รายการแลกค้าง</p>
+              <p class="stat-value">{{ formatNumber(stats().pending) }}</p>
+              <p class="stat-hint">จากทั้งหมด {{ formatNumber(stats().redemptions) }} รายการ</p>
+            </article>
+          </section>
+
+          <div class="overview-grid">
+            <section class="panel" aria-labelledby="pending-title">
+              <div class="panel-head">
+                <div>
+                  <h2 id="pending-title">รอดำเนินการ</h2>
+                  <p class="panel-sub">รายการแลกที่ยังไม่ส่งถึงผู้ใช้ — อัปเดตสถานะได้ในหน้ารายการแลก</p>
+                </div>
+                <button type="button" class="btn btn-sm" (click)="goToRedemptions('processing')">ดูทั้งหมด</button>
+              </div>
+              @if (pendingRedemptions().length === 0) {
+                <p class="empty">ไม่มีรายการค้างอยู่</p>
+              } @else {
+                <ul class="pending-list">
+                  @for (row of pendingRedemptions().slice(0, 5); track row.id) {
+                    <li class="pending-row">
+                      <span class="pending-main">
+                        <b>{{ row.username || row.user_id || 'ไม่ทราบชื่อ' }}</b>
+                        <span>{{ row.reward_title || 'รางวัล #' + row.id }} · {{ formatDate(row.redeemed_at) }}</span>
+                      </span>
+                      <span class="badge is-warn">รอดำเนินการ</span>
+                    </li>
+                  }
+                </ul>
+              }
+            </section>
+
+            <section class="panel" aria-labelledby="quick-title">
+              <div class="panel-head">
+                <div>
+                  <h2 id="quick-title">ทางลัด</h2>
+                  <p class="panel-sub">งานที่ใช้บ่อย</p>
+                </div>
+              </div>
+              <div class="quick-actions">
+                <button type="button" class="btn btn-primary" (click)="startCreateAndOpen()">
+                  เพิ่มรางวัลใหม่
+                </button>
+                <button type="button" class="btn" (click)="setTab('users')">เติม AC ให้ผู้ใช้</button>
+                <button type="button" class="btn" (click)="setTab('settings')">แก้ประกาศ / ปิดการแลก</button>
+                <button type="button" class="btn" (click)="setTab('sso')">จัดการ SSO Allowlist</button>
+              </div>
+            </section>
+          </div>
+
+          <section class="panel" aria-labelledby="recent-coins-title">
+            <div class="panel-head">
+              <div>
+                <h2 id="recent-coins-title">ความเคลื่อนไหวเหรียญล่าสุด</h2>
+                <p class="panel-sub">6 รายการล่าสุดจากทุกคน — กดดูประวัติทั้งหมดเพื่อย้อนรายการ</p>
+              </div>
+              <button type="button" class="btn btn-sm" (click)="setTab('history')">ดูประวัติทั้งหมด</button>
+            </div>
+            @if (recentCoins().length === 0) {
+              <p class="empty">ยังไม่มีความเคลื่อนไหวเหรียญ</p>
+            } @else {
+              <ul class="pending-list">
+                @for (row of recentCoins(); track row.id) {
+                  <li class="pending-row">
+                    <span class="pending-main">
+                      <b>{{ row.username || row.user_id || row.userId }}</b>
+                      <span>{{ row.reason || 'ไม่ระบุเหตุผล' }} · {{ formatDate(row.created_at) }}</span>
+                    </span>
+                    <span class="amount" [class.is-neg]="row.amount < 0">
+                      {{ row.amount > 0 ? '+' : '' }}{{ formatNumber(row.amount) }} AC
+                    </span>
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+        }
+
+        @case ('rewards') {
+          <div class="panel-stack">
+            <section class="panel" aria-labelledby="rewards-title">
+              <div class="panel-head">
+                <div>
+                  <h2 id="rewards-title">รางวัลทั้งหมด <span class="count">{{ formatNumber(filteredRewards().length) }}</span></h2>
+                  <p class="panel-sub">ลากแถวหรือใช้ปุ่มลูกศรเพื่อจัดลำดับ · สลับสวิตช์แล้วบันทึกทันที</p>
+                </div>
+                <div class="panel-tools">
+                  <input
+                    class="input search-input"
+                    type="search"
+                    autocomplete="off"
+                    placeholder="ค้นหาชื่อหรือรหัสรางวัล…"
+                    aria-label="ค้นหารางวัล"
+                    [ngModel]="rewardQuery()"
+                    (ngModelChange)="rewardQuery.set($event)"
+                  />
+                  <button type="button" class="btn btn-primary btn-sm" (click)="startCreate()">เพิ่มรางวัล</button>
+                </div>
+              </div>
+
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col"><span class="sr-only">จัดลำดับ</span></th>
+                      <th scope="col">รางวัล</th>
+                      <th scope="col" class="num">ราคา</th>
+                      <th scope="col" class="num">สต็อก</th>
+                      <th scope="col">แสดง</th>
+                      <th scope="col">แลกได้</th>
+                      <th scope="col">ครั้งเดียว</th>
+                      <th scope="col" class="row-actions">จัดการ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of filteredRewards(); track row.id) {
+                      <tr
+                        draggable="true"
+                        (dragstart)="onDragStart(indexOf(row))"
+                        (dragover)="onDragOver($event)"
+                        (drop)="onDrop(indexOf(row))"
+                      >
+                        <td>
+                          <div class="order-tools">
+                            <span class="drag-handle" aria-hidden="true">
+                              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+                                <circle cx="9" cy="6" r="1.4" /><circle cx="15" cy="6" r="1.4" />
+                                <circle cx="9" cy="12" r="1.4" /><circle cx="15" cy="12" r="1.4" />
+                                <circle cx="9" cy="18" r="1.4" /><circle cx="15" cy="18" r="1.4" />
+                              </svg>
+                            </span>
+                            <button
+                              type="button"
+                              class="icon-btn"
+                              (click)="moveReward(indexOf(row), -1)"
+                              [disabled]="indexOf(row) === 0"
+                              [attr.aria-label]="'เลื่อน ' + row.title + ' ขึ้น'"
+                            >
+                              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path d="m6 14 6-6 6 6" stroke-linecap="round" stroke-linejoin="round" />
+                              </svg>
+                            </button>
+                            <button
+                              type="button"
+                              class="icon-btn"
+                              (click)="moveReward(indexOf(row), 1)"
+                              [disabled]="indexOf(row) === rewards().length - 1"
+                              [attr.aria-label]="'เลื่อน ' + row.title + ' ลง'"
+                            >
+                              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path d="m6 10 6 6 6-6" stroke-linecap="round" stroke-linejoin="round" />
+                              </svg>
+                            </button>
+                          </div>
+                        </td>
+                        <td>
+                          <b>{{ row.title }}</b>
+                          <span class="sub">{{ row.description || 'ไม่มีคำอธิบาย' }} · #{{ row.id }}</span>
+                        </td>
+                        <td class="num">{{ formatNumber(row.cost) }}</td>
+                        <td class="num">{{ formatNumber(row.stock) }}</td>
+                        <td>
+                          <button
+                            type="button"
+                            class="switch"
+                            role="switch"
+                            [attr.aria-checked]="!!row.enabled"
+                            [attr.aria-label]="'แสดง ' + row.title + ' บนหน้าร้าน'"
+                            [disabled]="isBusy('reward:' + row.id + ':enabled')"
+                            (click)="toggleReward(row, 'enabled')"
+                          ></button>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            class="switch"
+                            role="switch"
+                            [attr.aria-checked]="!!row.claimable"
+                            [attr.aria-label]="'ให้แลก ' + row.title"
+                            [disabled]="isBusy('reward:' + row.id + ':claimable')"
+                            (click)="toggleReward(row, 'claimable')"
+                          ></button>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            class="switch"
+                            role="switch"
+                            [attr.aria-checked]="!!row.one_per_user"
+                            [attr.aria-label]="'จำกัด ' + row.title + ' หนึ่งครั้งต่อคน'"
+                            [disabled]="isBusy('reward:' + row.id + ':one_per_user')"
+                            (click)="toggleReward(row, 'one_per_user')"
+                          ></button>
+                        </td>
+                        <td>
+                          <div class="row-actions">
+                            <button type="button" class="btn btn-sm" (click)="startEdit(row)">แก้ไข</button>
+                            <button type="button" class="btn btn-sm btn-danger" (click)="deleteReward(row)">ลบ</button>
+                          </div>
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="8">
+                          <p class="empty">
+                            @if (rewardQuery()) {
+                              ไม่พบรางวัลที่ตรงกับ “{{ rewardQuery() }}”
+                            } @else {
+                              ยังไม่มีรางวัล — ใช้ฟอร์มด้านขวาเพื่อเพิ่มรายการแรก
+                            }
+                          </p>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+
+          </div>
+        }
+
+        @case ('users') {
+          <section class="panel" aria-labelledby="users-title">
+            <div class="panel-head">
+              <div>
+                <h2 id="users-title">ผู้ใช้ <span class="count">{{ formatNumber(filteredUsers().length) }} / {{ formatNumber(users().length) }}</span></h2>
+                <p class="panel-sub">ค้นหาจากชื่อ อีเมล หรือ ID · กดยอด AC เพื่อดูประวัติ</p>
+              </div>
+              <div class="panel-tools">
+                <input
+                  class="input search-input"
+                  type="search"
+                  autocomplete="off"
+                  placeholder="ค้นหาชื่อ อีเมล หรือ ID…"
+                  aria-label="ค้นหาผู้ใช้"
+                  [ngModel]="userQuery()"
+                  (ngModelChange)="userQuery.set($event)"
+                />
+                <select
+                  class="input toolbar-select"
+                  aria-label="กรองตามสถานะผู้ใช้"
+                  [ngModel]="userStatus()"
+                  (ngModelChange)="userStatus.set($event)"
+                >
+                  <option value="all">ทุกสถานะ</option>
+                  <option value="active">ใช้งาน</option>
+                  <option value="disabled">ระงับ</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">ผู้ใช้</th>
+                    <th scope="col">อีเมล</th>
+                    <th scope="col" class="num">Alone Coin</th>
+                    <th scope="col">สถานะ</th>
+                    <th scope="col" class="row-actions">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (user of filteredUsers(); track user.id) {
+                    <tr>
+                      <td>
+                        <div class="user-cell">
+                          <span class="avatar" aria-hidden="true">{{ userInitial(user.username) }}</span>
+                          <span>
+                            <b>{{ user.username }}</b>
+                            <span class="sub">{{ user.id }}</span>
+                          </span>
+                        </div>
+                      </td>
+                      <td>{{ user.email || '—' }}</td>
+                      <td class="num">
+                        <button
+                          type="button"
+                          class="link-btn"
+                          (click)="openHistory(user)"
+                          [attr.aria-label]="'ดูประวัติเหรียญของ ' + user.username + ' ยอด ' + formatNumber(user.alone_coin) + ' AC'"
+                        >
+                          {{ formatNumber(user.alone_coin) }} AC
+                        </button>
+                      </td>
+                      <td>
+                        <div class="status-cell">
+                          <button
+                            type="button"
+                            class="switch"
+                            role="switch"
+                            [attr.aria-checked]="!user.disabled"
+                            [attr.aria-label]="'เปิดใช้งาน ' + user.username"
+                            [disabled]="isBusy('user:' + user.id)"
+                            (click)="toggleUserDisabled(user)"
+                          ></button>
+                          <span class="status-text">{{ user.disabled ? 'ระงับ' : 'ใช้งาน' }}</span>
+                        </div>
+                      </td>
+                      <td>
+                        <div class="row-actions">
+                          <button type="button" class="btn btn-sm" (click)="openCoinDialog(user)">เติม AC</button>
+                          <button type="button" class="btn btn-sm" (click)="openHistory(user)">ประวัติ</button>
+                        </div>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="5">
+                        <p class="empty">
+                          @if (userQuery() || userStatus() !== 'all') {
+                            ไม่พบผู้ใช้ที่ตรงกับตัวกรอง
+                          } @else {
+                            ยังไม่มีผู้ใช้ในระบบ
+                          }
+                        </p>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+        }
+
+        @case ('redemptions') {
+          <section class="panel" aria-labelledby="redemptions-title">
+            <div class="panel-head">
+              <div>
+                <h2 id="redemptions-title">รายการแลก <span class="count">{{ formatNumber(filteredRedemptions().length) }}</span></h2>
+                <p class="panel-sub">เปลี่ยนสถานะจัดส่ง หรือย้อนรายการเพื่อคืน AC และคืนสต็อก</p>
+              </div>
+              <div class="panel-tools">
+                <input
+                  class="input search-input"
+                  type="search"
+                  autocomplete="off"
+                  placeholder="ค้นหาผู้ใช้ รางวัล หรืออีเมล…"
+                  aria-label="ค้นหารายการแลก"
+                  [ngModel]="redemptionQuery()"
+                  (ngModelChange)="redemptionQuery.set($event)"
+                />
+                <select
+                  class="input toolbar-select"
+                  aria-label="กรองตามผู้ใช้"
+                  [ngModel]="redemptionUserFilter()"
+                  (ngModelChange)="redemptionUserFilter.set($event)"
+                >
+                  <option value="">ผู้ใช้ทั้งหมด ({{ formatNumber(redemptions().length) }})</option>
+                  @for (user of redemptionUsers(); track user.id) {
+                    <option [value]="user.id">{{ user.username }} ({{ formatNumber(user.count) }})</option>
+                  }
+                </select>
+                <select
+                  class="input toolbar-select"
+                  aria-label="กรองตามสถานะ"
+                  [ngModel]="redemptionStatusFilter()"
+                  (ngModelChange)="redemptionStatusFilter.set($event)"
+                >
+                  <option value="">ทุกสถานะ</option>
+                  @for (status of redemptionStatuses; track status.value) {
+                    <option [value]="status.value">{{ status.label }}</option>
+                  }
+                </select>
+              </div>
+            </div>
+
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">เมื่อ</th>
+                    <th scope="col">ผู้ใช้</th>
+                    <th scope="col">รางวัล</th>
+                    <th scope="col">ข้อมูลจัดส่ง</th>
+                    <th scope="col">สถานะ</th>
+                    <th scope="col" class="row-actions">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of filteredRedemptions(); track row.id) {
+                    <tr>
+                      <td>{{ formatDate(row.redeemed_at) }}</td>
+                      <td>
+                        {{ row.username || 'ไม่ทราบชื่อ' }}
+                        <span class="sub">{{ row.user_id }}</span>
+                      </td>
+                      <td>
+                        {{ row.reward_title || '—' }}
+                        <span class="sub">{{ formatNumber(row.reward_cost) }} AC · #{{ row.id }}</span>
+                      </td>
+                      <td>
+                        <div class="delivery">
+                          @if (row.contact_type) {
+                            @if (deliveryValue(row)) {
+                              {{ deliveryValue(row) }}
+                            } @else {
+                              <span class="badge is-danger">{{ contactName(row.contact_type) }} ว่าง</span>
+                            }
+                          } @else {
+                            —
+                          }
+                        </div>
+                      </td>
+                      <td>
+                        <select
+                          class="input table-select"
+                          [ngModel]="row.status || 'processing'"
+                          [disabled]="isBusy('redemption:' + row.id)"
+                          [attr.aria-label]="'สถานะรายการแลก #' + row.id + ' ของ ' + (row.username || row.user_id)"
+                          (ngModelChange)="updateRedemptionStatus(row.id, $event)"
+                        >
+                          @for (status of redemptionStatuses; track status.value) {
+                            <option [value]="status.value">{{ status.label }}</option>
+                          }
+                        </select>
+                      </td>
+                      <td>
+                        <div class="row-actions">
+                          <button type="button" class="btn btn-sm btn-danger" (click)="rollbackRedemption(row.id)">ย้อนรายการ</button>
+                        </div>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="6"><p class="empty">ไม่พบรายการแลกตามตัวกรอง</p></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+        }
+
+        @case ('history') {
+          <div class="panel-stack">
+            <section class="panel" aria-labelledby="coin-history-title">
+              <div class="panel-head">
+                <div>
+                  <h2 id="coin-history-title">ประวัติเหรียญ <span class="count">{{ formatNumber(filteredCoinHistory().length) }}</span></h2>
+                  <p class="panel-sub">ย้อนรายการเพื่อคืนหรือหักเหรียญคืน</p>
+                </div>
+                <div class="panel-tools">
+                  <select
+                    class="input toolbar-select"
+                    aria-label="กรองประวัติเหรียญตามผู้ใช้"
+                    [ngModel]="coinUserFilter()"
+                    (ngModelChange)="coinUserFilter.set($event)"
+                  >
+                    <option value="">ผู้ใช้ทั้งหมด ({{ formatNumber(coinHistory().length) }})</option>
+                    @for (user of coinUsers(); track user.id) {
+                      <option [value]="user.id">{{ user.username }} ({{ formatNumber(user.count) }})</option>
+                    }
+                  </select>
+                </div>
+              </div>
+
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">เมื่อ</th>
+                      <th scope="col">ผู้ใช้</th>
+                      <th scope="col" class="num">จำนวน</th>
+                      <th scope="col">เหตุผล</th>
+                      <th scope="col" class="row-actions">จัดการ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of filteredCoinHistory(); track row.id) {
+                      <tr>
+                        <td>{{ formatDate(row.created_at) }}</td>
+                        <td>{{ row.username || row.user_id || row.userId }}</td>
+                        <td class="num">
+                          <span class="amount" [class.is-neg]="row.amount < 0">
+                            {{ row.amount > 0 ? '+' : '' }}{{ formatNumber(row.amount) }} AC
+                          </span>
+                        </td>
+                        <td>{{ row.reason || '—' }}</td>
+                        <td>
+                          <div class="row-actions">
+                            <button type="button" class="btn btn-sm btn-danger" (click)="rollbackCoin(row.id)">ย้อนรายการ</button>
+                          </div>
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr><td colspan="5"><p class="empty">ยังไม่มีประวัติเหรียญ</p></td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="panel" aria-labelledby="sub-history-title">
+              <div class="panel-head">
+                <div>
+                  <h2 id="sub-history-title">Twitch Sub <span class="count">{{ formatNumber(filteredSubClaims().length) }}</span></h2>
+                  <p class="panel-sub">รีเซ็ต = ปลดล็อกให้รับเดือนนั้นใหม่ · เพิกถอน = คงล็อกไว้</p>
+                </div>
+                <div class="panel-tools">
+                  <select
+                    class="input toolbar-select"
+                    aria-label="กรอง Sub ตามผู้ใช้"
+                    [ngModel]="subUserFilter()"
+                    (ngModelChange)="subUserFilter.set($event)"
+                  >
+                    <option value="">ผู้ใช้ทั้งหมด ({{ formatNumber(subClaims().length) }})</option>
+                    @for (user of subClaimUsers(); track user.id) {
+                      <option [value]="user.id">{{ user.username }} ({{ formatNumber(user.count) }})</option>
+                    }
+                  </select>
+                </div>
+              </div>
+
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">เมื่อ</th>
+                      <th scope="col">ผู้ใช้</th>
+                      <th scope="col">เดือน</th>
+                      <th scope="col" class="num">ได้รับ</th>
+                      <th scope="col" class="row-actions">จัดการ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of filteredSubClaims(); track row.user_id + row.platform) {
+                      <tr>
+                        <td>{{ formatDate(row.claimed_at) }}</td>
+                        <td>
+                          {{ row.username || row.user_id }}
+                          <span class="sub">{{ row.user_id }}</span>
+                        </td>
+                        <td><code>{{ row.platform }}</code></td>
+                        <td class="num">{{ formatNumber(row.granted_ac ?? 0) }} AC</td>
+                        <td>
+                          <div class="row-actions">
+                            <button type="button" class="btn btn-sm" (click)="resetSubClaim(row.user_id, row.platform)">รีเซ็ต</button>
+                            <button type="button" class="btn btn-sm btn-danger" (click)="revokeSubClaim(row.user_id, row.platform)">เพิกถอน</button>
+                          </div>
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr><td colspan="5"><p class="empty">ยังไม่มีรายการ Sub</p></td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        }
+
+        @case ('settings') {
+          <div class="settings-stack">
+            <section class="panel" aria-labelledby="claim-setting-title">
+              <div class="panel-head">
+                <div>
+                  <h2 id="claim-setting-title">การแลกรางวัล</h2>
+                  <p class="panel-sub">ปิดเมื่อต้องการหยุดรับคำสั่งแลกทั้งหมดชั่วคราว</p>
+                </div>
+              </div>
+              <div class="toggle-row">
+                <span>
+                  <b>เปิดให้แลกรางวัล</b>
+                  <small>{{ claimEnabled() ? 'ผู้ใช้แลกรางวัลได้ตามปกติ' : 'ปิดการแลกสำหรับทุกคน' }}</small>
+                </span>
+                <button
+                  type="button"
+                  class="switch"
+                  role="switch"
+                  [attr.aria-checked]="claimEnabled()"
+                  aria-label="เปิดให้แลกรางวัล"
+                  [disabled]="savingSetting() === 'claim'"
+                  (click)="toggleClaim()"
+                ></button>
+              </div>
+            </section>
+
+            <section class="panel" aria-labelledby="alert-setting-title">
+              <div class="panel-head">
+                <div>
+                  <h2 id="alert-setting-title">แถบประกาศ</h2>
+                  <p class="panel-sub">ข้อความนี้แสดงบนหน้าร้านเมื่อเปิดอยู่</p>
+                </div>
+              </div>
+              <div class="toggle-row">
+                <span>
+                  <b>แสดงประกาศ</b>
+                  <small>{{ alertEnabled() ? 'ผู้ใช้เห็นแถบประกาศ' : 'ซ่อนแถบประกาศ' }}</small>
+                </span>
+                <button
+                  type="button"
+                  class="switch"
+                  role="switch"
+                  [attr.aria-checked]="alertEnabled()"
+                  aria-label="แสดงแถบประกาศบนหน้าร้าน"
+                  [disabled]="savingSetting() === 'alert'"
+                  (click)="toggleAlert()"
+                ></button>
+              </div>
+              <div class="field mt-12">
+                <label for="alert-message">ข้อความประกาศ</label>
+                <textarea
+                  id="alert-message"
+                  rows="2"
+                  maxlength="240"
+                  [(ngModel)]="alertMessage"
+                  placeholder="เช่น ปิดปรับปรุงคืนนี้ 22:00–23:00 น."
+                ></textarea>
+                <p class="hint">{{ alertMessage.length }} / 240 ตัวอักษร</p>
+              </div>
+              <div class="form-actions">
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  (click)="saveAlert()"
+                  [disabled]="savingSetting() === 'alert-message'"
+                  [attr.aria-busy]="savingSetting() === 'alert-message' ? 'true' : null"
+                >
+                  {{ savingSetting() === 'alert-message' ? 'กำลังบันทึก…' : 'บันทึกประกาศ' }}
+                </button>
+              </div>
+            </section>
+
+            <section class="panel" aria-labelledby="channel-reward-title">
+              <div class="panel-head">
+                <div>
+                  <h2 id="channel-reward-title">Twitch Channel Reward</h2>
+                  <p class="panel-sub">สร้างรางวัลฝั่ง Twitch เพื่อให้ EventSub และปุ่มรับ AC ตรวจพบ</p>
+                </div>
+                @if (channelRewards().length > 0) {
+                  <button type="button" class="btn btn-sm" (click)="loadChannelRewards()">รีเฟรชรายการ</button>
+                }
+              </div>
+              <p class="step-note">
+                ต้องใช้ broadcaster token ที่มีสิทธิ์ <code>channel:manage:redemptions</code> — สร้างได้จากปุ่ม Authorize ในหัวข้อ EventSub ด้านล่าง
+              </p>
+              <div class="form-grid">
+                <div class="field is-wide">
+                  <label for="channel-title">ชื่อรางวัลบน Twitch</label>
+                  <input id="channel-title" autocomplete="off" maxlength="45" [(ngModel)]="channelTitle" />
+                </div>
+                <div class="field">
+                  <label for="channel-cost">ราคา (channel points)</label>
+                  <input id="channel-cost" type="number" inputmode="numeric" min="1" step="1" [(ngModel)]="channelCost" />
+                </div>
+              </div>
+              <div class="form-actions">
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  (click)="createChannelReward()"
+                  [disabled]="savingSetting() === 'channel-create'"
+                  [attr.aria-busy]="savingSetting() === 'channel-create' ? 'true' : null"
+                >
+                  {{ savingSetting() === 'channel-create' ? 'กำลังสร้าง…' : 'สร้างรางวัล Twitch' }}
+                </button>
+                <button
+                  type="button"
+                  class="btn"
+                  (click)="loadChannelRewards()"
+                  [disabled]="savingSetting() === 'channel-list'"
+                >
+                  {{ savingSetting() === 'channel-list' ? 'กำลังโหลด…' : 'ลิสต์รางวัล' }}
+                </button>
+              </div>
+
+              @if (channelRewards().length > 0) {
+                <div class="table-scroll mt-12">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">ID</th>
+                        <th scope="col">ชื่อ</th>
+                        <th scope="col" class="num">ต้นทุน</th>
+                        <th scope="col">เปิด</th>
+                        <th scope="col" class="row-actions"><span class="sr-only">คัดลอก</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (reward of channelRewards(); track reward.id) {
+                        <tr>
+                          <td><code>{{ reward.id }}</code></td>
+                          <td>{{ reward.title }}</td>
+                          <td class="num">{{ formatNumber(reward.cost) }}</td>
+                          <td>
+                            <span class="badge" [class.is-ok]="reward.is_enabled">{{ reward.is_enabled ? 'เปิด' : 'ปิด' }}</span>
+                          </td>
+                          <td>
+                            <div class="row-actions">
+                              <button type="button" class="btn btn-sm" (click)="copy(reward.id, ' reward ID')">คัดลอก ID</button>
+                            </div>
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+                <div class="code-line">
+                  <code>TWITCH_CHANNEL_REWARD_ID={{ channelRewards()[0].id }}</code>
+                  <button type="button" class="btn btn-sm" (click)="copy('TWITCH_CHANNEL_REWARD_ID=' + channelRewards()[0].id, 'ค่า env')">
+                    คัดลอก env
+                  </button>
+                </div>
+                <p class="hint">วางค่านี้ใน backend แล้วรีสตาร์ท เพื่อให้ระบบตรงกับรางวัลที่เลือก</p>
+              }
+            </section>
+
+            <section class="panel" aria-labelledby="eventsub-title">
+              <div class="panel-head">
+                <div>
+                  <h2 id="eventsub-title">Twitch EventSub</h2>
+                  <p class="panel-sub">Twitch จะส่งรายการแลกเข้ามาที่ <code>/eventsub</code> และให้ AC อัตโนมัติ</p>
+                </div>
+              </div>
+              <p class="step-note">ทำครั้งเดียวหลัง deploy หรือเมื่อเปลี่ยน secret — เริ่มจาก authorize แล้วค่อย subscribe</p>
+              <div class="form-actions is-tight">
+                <button
+                  type="button"
+                  class="btn"
+                  (click)="authorizeEventsub()"
+                  [disabled]="savingSetting() === 'eventsub-authorize'"
+                >
+                  1. Authorize as broadcaster
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  (click)="subscribeEventsub()"
+                  [disabled]="savingSetting() === 'eventsub-subscribe'"
+                >
+                  2. Subscribe EventSub
+                </button>
+                <button type="button" class="btn" (click)="checkEventsub()" [disabled]="savingSetting() === 'eventsub-check'">
+                  {{ savingSetting() === 'eventsub-check' ? 'กำลังตรวจ…' : 'ตรวจสถานะ' }}
+                </button>
+              </div>
+
+              @if (eventsubStatus(); as subs) {
+                @if (subs.length === 0) {
+                  <p class="empty">ยังไม่มี subscription ที่ใช้งาน</p>
+                } @else {
+                  <ul class="pending-list mt-12">
+                    @for (sub of subs; track sub.id) {
+                      <li class="pending-row">
+                        <span class="pending-main">
+                          <b>{{ sub.type || 'subscription' }}</b>
+                          <span>{{ sub.id }}</span>
+                        </span>
+                        <span class="badge is-ok">{{ sub.status || 'enabled' }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              }
+            </section>
+
+            <section class="panel" aria-labelledby="fulfill-title">
+              <div class="panel-head">
+                <div>
+                  <h2 id="fulfill-title">Fulfill รายการ Twitch ที่ค้าง</h2>
+                  <p class="panel-sub">ใช้เมื่อระบบให้ AC อัตโนมัติไม่สำเร็จ หรือรายการค้างสถานะ UNFULFILLED</p>
+                </div>
+              </div>
+              <p class="step-note">
+                ถ้ายังไม่เคยให้ AC ระบบจะให้พร้อม fulfill · ถ้าให้ไปแล้วจะ fulfill อย่างเดียว ไม่ให้ซ้ำ
+              </p>
+              <div class="form-actions is-tight">
+                <button
+                  type="button"
+                  class="btn"
+                  (click)="loadFulfillQueue()"
+                  [disabled]="fulfillLoading()"
+                  [attr.aria-busy]="fulfillLoading() ? 'true' : null"
+                >
+                  {{ fulfillLoading() ? 'กำลังโหลดคิว…' : 'โหลดคิว UNFULFILLED' }}
+                </button>
+              </div>
+
+              <div class="field mt-14">
+                <label for="manual-redemption">Redemption ID</label>
+                <input
+                  id="manual-redemption"
+                  autocomplete="off"
+                  spellcheck="false"
+                  [(ngModel)]="manualRedemptionId"
+                  placeholder="วาง redemption id ที่ต้องการ fulfill"
+                />
+              </div>
+              <div class="form-actions is-tight">
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  (click)="fulfillRedemption(manualRedemptionId)"
+                  [disabled]="savingSetting() === 'fulfill'"
+                  [attr.aria-busy]="savingSetting() === 'fulfill' ? 'true' : null"
+                >
+                  {{ savingSetting() === 'fulfill' ? 'กำลัง fulfill…' : 'ให้ AC + fulfill' }}
+                </button>
+              </div>
+
+              @if (fulfillQueue().length > 0) {
+                <div class="table-scroll mt-12">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Redemption</th>
+                        <th scope="col">ผู้ชม</th>
+                        <th scope="col">เมื่อ</th>
+                        <th scope="col">สถานะ AC</th>
+                        <th scope="col" class="row-actions">จัดการ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (row of fulfillQueue(); track row.id) {
+                        <tr>
+                          <td><code>{{ row.id }}</code></td>
+                          <td>
+                            {{ row.user_login || '—' }}
+                            <span class="sub">{{ row.user_id }}</span>
+                          </td>
+                          <td>{{ formatDate(row.created_at) }}</td>
+                          <td>
+                            <span class="badge" [class.is-ok]="row.already_granted">
+                              {{ row.already_granted ? 'ให้ AC แล้ว' : 'ยังไม่ให้ AC' }}
+                            </span>
+                          </td>
+                          <td>
+                            <div class="row-actions">
+                              <button type="button" class="btn btn-sm btn-primary" (click)="fulfillRedemption(row.id)">Fulfill</button>
+                            </div>
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            </section>
+          </div>
+        }
+
+        @case ('sso') {
+          <section class="panel" aria-labelledby="sso-title">
+            <div class="panel-head">
+              <div>
+                <h2 id="sso-title">SSO Allowlist <span class="count">{{ formatNumber(ssoClients().length) }}</span></h2>
+                <p class="panel-sub">
+                  เฉพาะ redirect URI ที่ตรงกันทุกตัวอักษรจึงเริ่ม <code>/sso</code> ได้ · เลือกช่องทางล็อกอินของแต่ละเว็บ
+                </p>
+              </div>
+            </div>
+
+            <div class="form-card">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="sso-name">ชื่อเว็บ</label>
+                  <input id="sso-name" autocomplete="off" [(ngModel)]="ssoForm.name" placeholder="เช่น My Cool App" />
+                </div>
+                <div class="field">
+                  <label for="sso-redirect">Redirect URI</label>
+                  <input
+                    id="sso-redirect"
+                    type="url"
+                    inputmode="url"
+                    autocomplete="off"
+                    spellcheck="false"
+                    [(ngModel)]="ssoForm.redirect_uri"
+                    placeholder="https://example.com/callback"
+                  />
+                </div>
+              </div>
+
+              <div class="field">
+                <span class="field-label" id="sso-providers-label">ช่องทางล็อกอิน</span>
+                <div class="provider-chips" role="group" aria-labelledby="sso-providers-label">
+                  @for (provider of ssoProviders; track provider) {
+                    <label class="chip" [class.is-on]="ssoForm.providers.includes(provider)">
+                      <input
+                        type="checkbox"
+                        [checked]="ssoForm.providers.includes(provider)"
+                        (change)="toggleSsoFormProvider(provider)"
+                      />
+                      <span>{{ provider }}</span>
+                    </label>
+                  }
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  (click)="saveSsoClient()"
+                  [disabled]="savingSetting() === 'sso-create'"
+                  [attr.aria-busy]="savingSetting() === 'sso-create' ? 'true' : null"
+                >
+                  {{ savingSetting() === 'sso-create' ? 'กำลังเพิ่ม…' : 'เพิ่มเว็บ' }}
+                </button>
+              </div>
+            </div>
+
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">ชื่อ</th>
+                    <th scope="col">Redirect URI</th>
+                    <th scope="col">ช่องทาง</th>
+                    <th scope="col">เพิ่มเมื่อ</th>
+                    <th scope="col" class="row-actions">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (client of ssoClients(); track client.id) {
+                    <tr>
+                      <td><b>{{ client.name }}</b></td>
+                      <td><code>{{ client.redirect_uri }}</code></td>
+                      <td>
+                        <div class="provider-chips">
+                          @for (provider of ssoProviders; track provider) {
+                            <label class="chip" [class.is-on]="clientAllows(client, provider)">
+                              <input
+                                type="checkbox"
+                                [checked]="clientAllows(client, provider)"
+                                [disabled]="isBusy('sso:' + client.id + ':' + provider)"
+                                [attr.aria-label]="provider + ' สำหรับ ' + client.name"
+                                (change)="toggleSsoClientProvider(client, provider)"
+                              />
+                              <span>{{ provider }}</span>
+                            </label>
+                          }
+                        </div>
+                      </td>
+                      <td>{{ formatDate(client.created_at) }}</td>
+                      <td>
+                        <div class="row-actions">
+                          <button type="button" class="btn btn-sm btn-danger" (click)="deleteSsoClient(client)">ลบ</button>
+                        </div>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="5"><p class="empty">ยังไม่มีเว็บที่ได้รับอนุญาต</p></td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+        }
+      }
+    </main>
+  </div>
+</div>
+
+<dialog
+  #rewardDialog
+  class="app-dialog app-dialog-wide"
+  aria-labelledby="reward-editor-title"
+  (close)="closeRewardEditor()"
+>
+  <div class="dialog-head">
+    <h2 id="reward-editor-title">
+      {{ editingId() === null ? 'เพิ่มรางวัลใหม่' : 'แก้ไขรางวัล #' + editingId() }}
+    </h2>
+    <p>ราคาเป็น Alone Coin · สต็อก 0 คือแลกไม่ได้ · สลับสวิตช์แล้วบันทึกทันที</p>
+  </div>
+  <div class="dialog-body">
+  <div class="form-grid">
+    <div class="field is-wide">
+      <label for="reward-title">ชื่อรางวัล</label>
+      <input id="reward-title" autocomplete="off" maxlength="80" [(ngModel)]="form.title" placeholder="เช่น Skin Fortnite" />
+    </div>
+    <div class="field is-wide">
+      <label for="reward-desc">คำอธิบาย</label>
+      <textarea id="reward-desc" rows="3" [(ngModel)]="form.description" placeholder="รายละเอียดที่ผู้ใช้เห็นบนหน้ารางวัล"></textarea>
+    </div>
+    <div class="field">
+      <label for="reward-cost">ราคา (AC)</label>
+      <input id="reward-cost" type="number" inputmode="numeric" min="0" step="1" [(ngModel)]="form.cost" />
+    </div>
+    <div class="field">
+      <label for="reward-stock">สต็อก</label>
+      <input id="reward-stock" type="number" inputmode="numeric" min="0" step="1" [(ngModel)]="form.stock" />
+    </div>
+    <div class="field">
+      <label for="reward-accent">สีการ์ด</label>
+      <select id="reward-accent" [(ngModel)]="form.accent">
+        <option value="peach">peach</option>
+        <option value="mint">mint</option>
+        <option value="lilac">lilac</option>
+        <option value="gold">gold</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="reward-icon">ไอคอน</label>
+      <input id="reward-icon" autocomplete="off" maxlength="4" [(ngModel)]="form.icon" />
+      <p class="hint">ตัวอักษรหรืออีโมจิ 1 ตัว</p>
+    </div>
+    <div class="field is-wide">
+      <label for="reward-contact">ข้อมูลที่ต้องกรอกตอนแลก</label>
+      <select id="reward-contact" [(ngModel)]="form.contact_type">
+        <option [ngValue]="null">ไม่ต้องกรอก</option>
+        <option value="email">อีเมล</option>
+        <option value="epic_id">Fortnite Epic Games ID</option>
+        <option value="warframe_ign">Warframe IGN</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="toggle-list">
+    <div class="toggle-row">
+      <span>
+        <b>แสดงบนหน้าร้าน</b>
+        <small>{{ form.enabled ? 'ผู้ใช้เห็นรางวัลนี้' : 'ซ่อนจากผู้ใช้' }}</small>
+      </span>
+      <button
+        type="button"
+        class="switch"
+        role="switch"
+        [attr.aria-checked]="!!form.enabled"
+        aria-label="แสดงรางวัลบนหน้าร้าน"
+        (click)="toggleForm('enabled')"
+      ></button>
+    </div>
+    <div class="toggle-row">
+      <span>
+        <b>ให้แลกได้</b>
+        <small>{{ form.claimable ? 'กดแลกได้ตามปกติ' : 'ปิดการแลกชั่วคราว' }}</small>
+      </span>
+      <button
+        type="button"
+        class="switch"
+        role="switch"
+        [attr.aria-checked]="!!form.claimable"
+        aria-label="ให้แลกรางวัลนี้"
+        (click)="toggleForm('claimable')"
+      ></button>
+    </div>
+    <div class="toggle-row">
+      <span>
+        <b>จำกัดหนึ่งครั้งต่อคน</b>
+        <small>{{ form.one_per_user ? 'แลกได้คนละ 1 ครั้ง' : 'แลกซ้ำได้' }}</small>
+      </span>
+      <button
+        type="button"
+        class="switch"
+        role="switch"
+        [attr.aria-checked]="!!form.one_per_user"
+        aria-label="จำกัดหนึ่งครั้งต่อคน"
+        (click)="toggleForm('one_per_user')"
+      ></button>
+    </div>
+  </div>
+  </div>
+<div class="dialog-actions">
+  <button type="button" class="btn" (click)="closeRewardEditor()">ยกเลิก</button>
+  <button
+    type="button"
+    class="btn btn-primary"
+    (click)="saveReward()"
+    [disabled]="rewardSaving()"
+    [attr.aria-busy]="rewardSaving() ? 'true' : null"
+  >
+    {{ rewardSaving() ? 'กำลังบันทึก…' : editingId() === null ? 'เพิ่มรางวัล' : 'บันทึกการแก้ไข' }}
+  </button>
+</div>
+</dialog>
+
+<dialog #coinDialog class="app-dialog" aria-labelledby="coin-dialog-title" (close)="closeCoinDialog()">
+  @if (coinUser(); as user) {
+    <div class="dialog-head">
+      <h2 id="coin-dialog-title">เติม Alone Coin</h2>
+      <p>{{ user.username }} · คงเหลือ {{ formatNumber(user.alone_coin) }} AC</p>
+    </div>
+    <div class="dialog-body">
+      <div class="field">
+        <label for="coin-amount">จำนวน AC</label>
+        <input
+          id="coin-amount"
+          type="number"
+          inputmode="numeric"
+          step="1"
+          autocomplete="off"
+          [(ngModel)]="coinAmount"
+          [attr.aria-describedby]="'coin-hint'"
+        />
+        <p class="hint" id="coin-hint">ใส่ค่าติดลบเพื่อหักเหรียญ · ต้องเป็นจำนวนเต็ม</p>
+        @if (coinError(); as error) {
+          <p class="field-error" role="alert">{{ error }}</p>
+        }
+      </div>
+      <div class="provider-chips" role="group" aria-label="จำนวนแนะนำ">
+        @for (preset of [50, 100, 250, 500]; track preset) {
+          <button type="button" class="btn btn-sm" (click)="setCoinAmount(preset)">+{{ preset }}</button>
+        }
+      </div>
+      <div class="field mt-14">
+        <label for="coin-reason">เหตุผล</label>
+        <input id="coin-reason" autocomplete="off" [(ngModel)]="coinReason" placeholder="admin grant" />
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="btn" (click)="closeCoinDialog()">ยกเลิก</button>
+      <button
+        type="button"
+        class="btn btn-primary"
+        (click)="grantCoins()"
+        [disabled]="coinSaving()"
+        [attr.aria-busy]="coinSaving() ? 'true' : null"
+      >
+        {{ coinSaving() ? 'กำลังบันทึก…' : 'บันทึกยอด' }}
+      </button>
+    </div>
+  }
+</dialog>
+
+<dialog #historyDialog class="app-dialog app-dialog-wide" aria-labelledby="history-dialog-title" (close)="closeHistory()">
+  @if (historyUser(); as user) {
+    <div class="dialog-head">
+      <h2 id="history-dialog-title">{{ user.username }} — {{ formatNumber(user.alone_coin) }} AC</h2>
+      <p>ประวัติเหรียญล่าสุด · ย้อนรายการได้ทีละรายการ</p>
+    </div>
+    <div class="dialog-body">
+      @if (historyLoading()) {
+        <p class="empty" role="status">กำลังโหลดประวัติ…</p>
+      } @else if (historyRows().length === 0) {
+        <p class="empty">ผู้ใช้นี้ยังไม่มีประวัติเหรียญ</p>
+      } @else {
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">เมื่อ</th>
+                <th scope="col" class="num">จำนวน</th>
+                <th scope="col">เหตุผล</th>
+                <th scope="col" class="row-actions">จัดการ</th>
+              </tr>
+            </thead>
             <tbody>
-              @for (r of rewards(); track r.id; let i = $index) {
-                <tr draggable="true" (dragstart)="onDragStart(i)" (dragover)="onDragOver($event)" (drop)="onDrop(i)">
-                  <td>{{ r.id }}</td>
-                  <td><b>{{ r.title }}</b><br /><small>{{ r.description }}</small></td>
-                  <td>{{ r.cost }} AC</td>
-                  <td>{{ r.stock }}</td>
-                  <td><button type="button" role="switch" [attr.aria-checked]="!!r.enabled" class="switch" [class.on]="!!r.enabled" [attr.aria-label]="'Toggle ' + r.title" (click)="toggleReward(r)"></button></td>
-                  <td><button type="button" role="switch" [attr.aria-checked]="!!r.claimable" class="switch" [class.on]="!!r.claimable" [attr.aria-label]="'Toggle Claim ' + r.title" (click)="toggleClaimable(r)"></button></td>
-                  <td><button type="button" role="switch" [attr.aria-checked]="!!r.one_per_user" class="switch" [class.on]="!!r.one_per_user" [attr.aria-label]="'Toggle Limit ' + r.title" (click)="toggleOnePerUser(r)"></button></td>
-                  <td class="actions">
-                    <button type="button" (click)="startEdit(r)">Edit</button>
-                    <button type="button" class="danger" (click)="deleteReward(r.id)">Delete</button>
+              @for (row of historyRows(); track row.id) {
+                <tr>
+                  <td>{{ formatDate(row.created_at) }}</td>
+                  <td class="num">
+                    <span class="amount" [class.is-neg]="row.amount < 0">
+                      {{ row.amount > 0 ? '+' : '' }}{{ formatNumber(row.amount) }} AC
+                    </span>
+                  </td>
+                  <td>{{ row.reason || '—' }}</td>
+                  <td>
+                    <div class="row-actions">
+                      <button type="button" class="btn btn-sm btn-danger" (click)="rollbackCoin(row.id)">ย้อนรายการ</button>
+                    </div>
                   </td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
-      </div>
-    </section>
-  }
-
-  @if (tab() === 'users') {
-    <section class="card">
-      <h2>All users ({{ users().length }})</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>User</th><th>Email</th><th>Alone Coin</th><th>Status</th><th>Add coin</th><th>Sub reward</th></tr></thead>
-          <tbody>
-            @for (u of users(); track u.id) {
-              <tr>
-                <td><b>{{ u.username }}</b><br /><small>{{ u.id }}</small></td>
-                <td>{{ u.email || '-' }}</td>
-                <td><button type="button" class="link-btn" (click)="openHistory(u)" [attr.aria-label]="'View coin history of ' + u.username"><b>{{ u.alone_coin }}</b> AC</button></td>
-                <td>
-                  <button type="button" role="switch" [attr.aria-checked]="!u.disabled" class="switch" [class.on]="!u.disabled" [attr.aria-label]="'Toggle ' + u.username" (click)="toggleUserDisabled(u)"></button>
-                  <small>{{ u.disabled ? 'Disabled' : 'Enabled' }}</small>
-                </td>
-                <td>
-                  <div class="coin-form">
-                    <input type="number" [(ngModel)]="coinAmount[u.id]" placeholder="+100" />
-                    <input [(ngModel)]="coinReason[u.id]" placeholder="reason" />
-                    <button type="button" class="primary" (click)="addCoins(u)">Give</button>
-                  </div>
-                </td>
-                <td>
-                  <div class="coin-form">
-                    -
-                  </div>
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    </section>
-    @if (historyUser(); as hu) {
-      <div class="modal-backdrop" (click)="closeHistory()">
-        <div class="modal-card" role="dialog" aria-modal="true" [attr.aria-label]="'Coin history of ' + hu.username" (click)="$event.stopPropagation()">
-          <header class="modal-head">
-            <h3>{{ hu.username }} — <b>{{ hu.alone_coin }}</b> AC</h3>
-            <button type="button" class="logout-btn" (click)="closeHistory()">Close</button>
-          </header>
-          @if (historyLoading()) {
-            <p class="empty">Loading…</p>
-          } @else if (historyRows().length === 0) {
-            <p class="empty">No coin history for this user.</p>
-          } @else {
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>When</th><th>Amount</th><th>Reason</th><th></th></tr></thead>
-                <tbody>
-                  @for (h of historyRows(); track h.id) {
-                    <tr><td>{{ h.created_at }}</td><td>{{ h.amount }} AC</td><td>{{ h.reason }}</td><td class="actions"><button type="button" class="danger" (click)="rollbackCoin(h.id)">Rollback</button></td></tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          }
-        </div>
-      </div>
-    }
-  }
-
-  @if (tab() === 'redemptions') {
-    <section class="card">
-      <h2>Redemptions management ({{ filteredRedemptions().length }})</h2>
-      <p style="font-size: .78rem; color: var(--muted);">Update delivery status or rollback a redemption (refund + restore stock).</p>
-      <div class="coin-form" style="margin-bottom: 12px;">
-        <select [(ngModel)]="redemptionUserFilter" aria-label="Filter redemptions by user">
-          <option value="">All users ({{ redemptions().length }})</option>
-          @for (u of redemptionUsers(); track u.id) {
-            <option [value]="u.id">{{ u.username }} ({{ u.count }})</option>
-          }
-        </select>
-        @if (redemptionUserFilter) {
-          <button type="button" (click)="redemptionUserFilter = ''">Clear</button>
-        }
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>When</th><th>User</th><th>Reward</th><th>Delivery To</th><th>Status</th><th></th></tr></thead>
-          <tbody>
-            @for (h of filteredRedemptions(); track h.id) {
-              <tr class="process-row">
-                <td>{{ h.redeemed_at }}</td>
-                <td>{{ h.username }}<br /><small>{{ h.user_id }}</small></td>
-                <td>{{ h.reward_title }}<br /><small>{{ h.reward_cost }} AC · #{{ h.id }}</small></td>
-                <td>
-                  @if (h.contact_type === 'email') {
-                    {{ h.email || '❌ No Email' }}
-                  } @else if (h.contact_type === 'epic_id') {
-                    {{ h.epic_username || '❌ No Epic ID' }}
-                  } @else if (h.contact_type === 'warframe_ign') {
-                    {{ h.warframe_ign || '❌ No WF IGN' }}
-                  } @else {
-                    -
-                  }
-                </td>
-                <td>
-                  <select (change)="updateRedemptionStatus(h.id, $any($event.target).value)" [value]="h.status || 'processing'" style="font-size:.7rem; padding:2px;">
-                    <option value="processing">Processing</option>
-                    <option value="shipped">Shipped</option>
-                    <option value="delivered">Delivered</option>
-                    <option value="cancelled">Cancelled</option>
-                  </select>
-                </td>
-                <td class="actions">
-                  <button type="button" class="danger" (click)="rollbackRedemption(h.id)">Rollback</button>
-                </td>
-              </tr>
-            } @empty {
-              <tr><td colspan="6">No redemptions yet</td></tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    </section>
-  }
-
-  @if (tab() === 'history') {
-    <section class="panel-grid">
-      <div class="card">
-        <h2>Coin history ({{ filteredCoinHistory().length }})</h2>
-        <div class="coin-form" style="margin-bottom: 12px;">
-          <select [(ngModel)]="coinUserFilter" aria-label="Filter coin history by user">
-            <option value="">All users ({{ coinHistory().length }})</option>
-            @for (u of coinUsers(); track u.id) {
-              <option [value]="u.id">{{ u.username }} ({{ u.count }})</option>
-            }
-          </select>
-          @if (coinUserFilter) {
-            <button type="button" (click)="coinUserFilter = ''">Clear</button>
-          }
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>When</th><th>User</th><th>Amount</th><th>Reason</th><th></th></tr></thead>
-            <tbody>
-              @for (h of filteredCoinHistory(); track h.id) {
-                <tr><td>{{ h.created_at }}</td><td>{{ h.username }}</td><td>{{ h.amount }}</td><td>{{ h.reason }}</td><td class="actions"><button type="button" class="danger" (click)="rollbackCoin(h.id)">Rollback</button></td></tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <div class="card">
-        <h2>Twitch sub claims ({{ filteredSubClaims().length }})</h2>
-        <div class="coin-form" style="margin-bottom: 12px;">
-          <select [(ngModel)]="subUserFilter" aria-label="Filter sub claims by user">
-            <option value="">All users ({{ subClaims().length }})</option>
-            @for (u of subClaimUsers(); track u.id) {
-              <option [value]="u.id">{{ u.username }} ({{ u.count }})</option>
-            }
-          </select>
-          @if (subUserFilter) {
-            <button type="button" (click)="subUserFilter = ''">Clear</button>
-          }
-        </div>
-        <p style="font-size: .78rem; color: var(--muted);">Reset frees the monthly lock so the user can re-claim that month. Revoke keeps the lock — no re-claim.</p>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>When</th><th>User</th><th>Month</th><th>Granted</th><th></th></tr></thead>
-            <tbody>
-              @for (s of filteredSubClaims(); track s.user_id + s.platform) {
-                <tr><td>{{ s.claimed_at }}</td><td>{{ s.username }}<br /><small>{{ s.user_id }}</small></td><td>{{ s.platform }}</td><td>{{ s.granted_ac ?? '-' }} AC</td><td class="actions"><button type="button" class="danger" (click)="resetSubClaim(s.user_id, s.platform)">Reset (re-claim)</button> <button type="button" class="danger" (click)="revokeSubClaim(s.user_id, s.platform)">Revoke (no re-claim)</button></td></tr>
-              } @empty {
-                <tr><td colspan="5">No sub claims yet</td></tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-  }
-
-  @if (tab() === 'settings') {
-    <section class="card">
-      <h2>Site settings</h2>
-      <div class="setting-row">
-        <span class="setting-info">
-          <b>Claim reward button</b>
-          <small>{{ claimEnabled() ? 'Users can redeem rewards' : 'Redeem disabled for all users' }}</small>
-        </span>
-        <button type="button" role="switch" [attr.aria-checked]="claimEnabled()" class="switch" [class.on]="claimEnabled()" (click)="toggleClaim()">
-          <span class="knob"></span>
-        </button>
-      </div>
-      <div class="setting-row" style="margin-top: 12px;">
-        <span class="setting-info">
-          <b>Alert bar</b>
-          <small>{{ alertEnabled() ? 'Announcement visible on frontend' : 'Announcement hidden' }}</small>
-        </span>
-        <button type="button" role="switch" [attr.aria-checked]="alertEnabled()" class="switch" [class.on]="alertEnabled()" (click)="toggleAlert()">
-          <span class="knob"></span>
-        </button>
-      </div>
-      <label style="margin-top: 12px;">Announcement message<textarea [(ngModel)]="alertMessage" rows="2" placeholder="e.g. Server maintenance tonight 22:00"></textarea></label>
-      <div class="form-actions">
-        <button type="button" class="primary" (click)="saveAlert()">Save announcement</button>
-      </div>
-    </section>
-    <section class="card" style="margin-top: 16px;">
-      <h2>Twitch Channel Reward (API-owned)</h2>
-      <p style="font-size: .78rem; color: var(--muted);">Dashboard rewards always 403 on API query. Create it here so EventSub + claim button detect it. Needs broadcaster token with <code>channel:manage:redemptions</code> (TTG generator or step 1 Authorize below).</p>
-      <label>Reward title<input [(ngModel)]="channelTitle" placeholder="แลก Alone Coin" maxlength="45" /></label>
-      <label>Cost (channel points)<input type="number" [(ngModel)]="channelCost" min="1" step="1" /></label>
-      <div class="form-actions">
-        <button type="button" class="primary" (click)="createChannelReward()">Create Twitch reward</button>
-        <button type="button" (click)="loadChannelRewards()">List rewards</button>
-      </div>
-      @if (channelRewards().length > 0) {
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>ID</th><th>Title</th><th>Cost</th><th>Enabled</th></tr></thead>
-            <tbody>
-              @for (r of channelRewards(); track r.id) {
-                <tr><td><small>{{ r.id }}</small></td><td>{{ r.title }}</td><td>{{ r.cost }}</td><td>{{ r.is_enabled ? 'yes' : 'no' }}</td></tr>
-              }
-            </tbody>
-          </table>
-        </div>
-        <p style="font-size: .78rem; color: var(--muted);">Copy the ID into backend env <code>TWITCH_CHANNEL_REWARD_ID</code> + redeploy.</p>
       }
-    </section>
-    <section class="card" style="margin-top: 16px;">
-      <h2>Twitch EventSub (Channel Points listener)</h2>
-      <p style="font-size: .78rem; color: var(--muted);">Subscribe once after deploy or secret rotation — Twitch then pushes redemptions to <code>/eventsub</code> and AC is granted automatically.</p>
-      <div class="form-actions">
-        <button type="button" class="primary" (click)="authorizeEventsub()">1. Authorize as broadcaster</button>
-        <button type="button" class="primary" (click)="subscribeEventsub()">2. Subscribe EventSub</button>
-        <button type="button" (click)="checkEventsub()">Check status</button>
-      </div>
-      @if (eventsubStatus() !== null) {
-        <p style="font-size: .8rem;">Active: {{ eventsubStatus()!.length }} subscription(s)</p>
-      }
-    </section>
-    <section class="card" style="margin-top: 16px;">
-      <h2>Manual Twitch fulfill (retry failed)</h2>
-      <p style="font-size: .78rem; color: var(--muted);">Use when auto-fulfill failed (e.g. <code>TTG refresh failed: timeout</code>) or a redemption is stuck UNFULFILLED. If AC was never granted, retry grants it; if it was already granted, retry only flags Twitch as FULFILLED.</p>
-      <div class="form-actions">
-        <button type="button" class="primary" (click)="loadFulfillQueue()" [disabled]="fulfillLoading()">
-          {{ fulfillLoading() ? 'Loading…' : 'Load UNFULFILLED queue' }}
-        </button>
-      </div>
-      <label style="margin-top: 12px;">Redemption ID<input [(ngModel)]="manualRedemptionId" placeholder="paste a redemption id" /></label>
-      <div class="form-actions">
-        <button type="button" class="primary" (click)="fulfillRedemption(manualRedemptionId)">Grant AC + Fulfill</button>
-      </div>
-      @if (fulfillQueue().length > 0) {
-        <div class="table-wrap" style="margin-top: 12px;">
-          <table>
-            <thead><tr><th>Redemption ID</th><th>Viewer</th><th>Created</th><th>AC granted?</th><th></th></tr></thead>
-            <tbody>
-              @for (r of fulfillQueue(); track r.id) {
-                <tr>
-                  <td><small>{{ r.id }}</small></td>
-                  <td>{{ r.user_login }}<br /><small>{{ r.user_id }}</small></td>
-                  <td><small>{{ r.created_at }}</small></td>
-                  <td>{{ r.already_granted ? 'yes (fulfill only)' : 'no (will grant)' }}</td>
-                  <td class="actions"><button type="button" class="primary" (click)="fulfillRedemption(r.id)">Fulfill</button></td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      }
-    </section>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="btn" (click)="closeHistory()">ปิด</button>
+    </div>
   }
+</dialog>
 
-  @if (tab() === 'sso') {
-    <section class="card">
-      <h2>SSO Allowlist</h2>
-      <p style="font-size: .78rem; color: var(--muted);">Only sites in this list can initiate /sso login and receive a profile payload. Exact match on redirect_uri is required. Choose which social accounts each site may use.</p>
-      <div class="form-card" style="margin: 16px 0; border: 1px solid #ddd; padding: 16px; border-radius: 8px;">
-        <div class="row2">
-          <label>Site Name<input [(ngModel)]="ssoForm.name" placeholder="e.g. My Cool App" /></label>
-          <label>Redirect URI<input [(ngModel)]="ssoForm.redirect_uri" placeholder="https://example.com/callback" /></label>
-        </div>
-        <div class="provider-picker">
-          <span class="picker-label">Login methods</span>
-          @for (p of ssoProviders; track p) {
-            <label class="provider-chip" [class.on]="ssoForm.providers.includes(p)">
-              <input type="checkbox" [checked]="ssoForm.providers.includes(p)" (change)="toggleSsoFormProvider(p)" />
-              <span>{{ p }}</span>
-            </label>
-          }
-        </div>
-        <div class="form-actions">
-          <button type="button" class="primary" (click)="saveSsoClient()">Add Site</button>
-        </div>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Name</th><th>Redirect URI</th><th>Login methods</th><th>Created</th><th></th></tr></thead>
-          <tbody>
-            @for (s of ssoClients(); track s.id) {
-              <tr>
-                <td>{{ s.name }}</td>
-                <td><small>{{ s.redirect_uri }}</small></td>
-                <td>
-                  <div class="provider-picker compact">
-                    @for (p of ssoProviders; track p) {
-                      <label class="provider-chip" [class.on]="clientAllows(s, p)">
-                        <input type="checkbox" [checked]="clientAllows(s, p)" (change)="toggleSsoClientProvider(s, p)" />
-                        <span>{{ p }}</span>
-                      </label>
-                    }
-                  </div>
-                </td>
-                <td><small>{{ s.created_at | date:'shortDate' }}</small></td>
-                <td class="actions"><button type="button" class="danger" (click)="deleteSsoClient(s.id)">Remove</button></td>
-              </tr>
-            } @empty {
-              <tr><td colspan="5">No authorized sites found.</td></tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    </section>
+<div class="toast-region" aria-live="polite" aria-atomic="true">
+  @if (notice(); as toast) {
+    <div class="toast" role="status" [class.is-error]="toast.tone === 'error'">
+      <span>{{ toast.text }}</span>
+      <button type="button" aria-label="ปิดข้อความ" (click)="dismissNotice()">✕</button>
+    </div>
   }
-
-  <footer class="page-footer">
-    <span>Local admin — do not expose publicly.</span>
-    <span>API: {{ 'admin/*' }}</span>
-  </footer>
-</main>
+</div>

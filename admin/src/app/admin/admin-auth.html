@@ -1,37 +1,64 @@
 <main class="auth-shell">
-  <div class="paper-line" aria-hidden="true"></div>
-
-  <section class="auth-panel">
+  <section class="auth-panel" aria-labelledby="auth-title">
     <header class="auth-header">
-      <div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></div>
-      <h1>Admin Access</h1>
-      <p class="subtitle">Enter 2FA token to enter the dashboard</p>
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <p class="eyebrow">BoyAlone99</p>
+      <h1 id="auth-title">เข้าสู่ระบบผู้ดูแล</h1>
+      <p class="subtitle">ใส่รหัส 6 หลักจาก Google Authenticator เพื่อเข้าหลังบ้าน</p>
     </header>
 
-    @if (qrCode()) {
-      <div class="qr-section">
-        <p class="qr-label">Scan this with Google Authenticator</p>
-        <img [src]="qrCode()" alt="2FA QR Code" class="qr-image">
+    @if (qrCode(); as qr) {
+      <div class="qr-block">
+        <p class="qr-label" id="qr-label">สแกนครั้งแรกด้วย Google Authenticator</p>
+        <img
+          class="qr-image"
+          [src]="qr"
+          width="180"
+          height="180"
+          alt="QR code สำหรับเพิ่มบัญชีผู้ดูแลใน Google Authenticator"
+          aria-describedby="qr-label"
+        />
+        <p class="hint">หลังสแกนแล้ว ให้กรอกรหัสที่แอปแสดงด้านล่าง</p>
       </div>
     }
 
-    <div class="otp-section">
-      <input 
-        type="text" 
+    <div class="field">
+      <label for="otp">รหัส 6 หลัก</label>
+      <input
+        id="otp"
+        class="otp-input"
+        type="text"
         inputmode="numeric"
         autocomplete="one-time-code"
-        maxlength="6" 
-        [(ngModel)]="otp" 
+        pattern="[0-9]*"
+        maxlength="6"
+        spellcheck="false"
         placeholder="000000"
-        class="otp-input"
+        [ngModel]="otp()"
+        (ngModelChange)="onOtpInput($event)"
+        [attr.aria-invalid]="error() ? 'true' : null"
+        [attr.aria-describedby]="error() ? 'otp-hint otp-error' : 'otp-hint'"
       />
-      <button type="button" class="verify-btn" (click)="verify()" [disabled]="loading()">
-        @if (loading()) { Verifying... } @else { Verify & Enter }
-      </button>
+      <p class="hint" id="otp-hint">ตัวเลข 6 หลักจากแอป · เปลี่ยนทุก 30 วินาที</p>
+      @if (error(); as message) {
+        <p class="field-error" id="otp-error" role="alert">{{ message }}</p>
+      }
     </div>
 
-    @if (error()) {
-      <p class="error-msg">{{ error() }}</p>
+    <button
+      type="button"
+      class="btn btn-primary verify-btn"
+      (click)="verify()"
+      [disabled]="loading()"
+      [attr.aria-busy]="loading() ? 'true' : null"
+    >
+      {{ loading() ? 'กำลังตรวจสอบ…' : 'ยืนยันและเข้าใช้งาน' }}
+    </button>
+
+    @if (!qrCode() && !checked()) {
+      <p class="hint checking" role="status">กำลังตรวจสอบการตั้งค่า 2FA…</p>
     }
+
+    <p class="foot-note">เฉพาะผู้ดูแลระบบ · ออกจากระบบอัตโนมัติเมื่อ token หมดอายุ</p>
   </section>
 </main>
