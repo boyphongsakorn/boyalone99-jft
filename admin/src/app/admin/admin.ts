@@ -552,6 +552,26 @@ export class Admin implements OnInit {
     }
   }
 
+  protected async duplicateReward(reward: AdminReward): Promise<void> {
+    if (reward.id === undefined) return;
+    const key = `reward:${reward.id}:duplicate`;
+    if (this.isBusy(key)) return;
+    const payload: AdminReward = { ...reward, title: `${reward.title} (สำเนา)` };
+    delete payload.id;
+    this.markBusy(key);
+    try {
+      const created = await this.http
+        .post<AdminReward>(`${environment.apiUrl}/admin/rewards`, payload)
+        .toPromise();
+      if (created) this.rewards.update((list) => [...list, created]);
+      this.notify(`ทำซ้ำรางวัล “${reward.title}” แล้ว`, 'ok');
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'ทำซ้ำรางวัลไม่สำเร็จ', 'error');
+    } finally {
+      this.clearBusy(key);
+    }
+  }
+
   protected async deleteReward(reward: AdminReward): Promise<void> {
     if (reward.id === undefined) return;
     const label = reward.title || `#${reward.id}`;
