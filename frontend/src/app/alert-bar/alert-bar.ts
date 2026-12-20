@@ -32,11 +32,11 @@ export class AlertBar implements OnInit, OnDestroy {
 
   async ngOnInit() {
     if (typeof window === 'undefined') return;
-    // Hide on SSO pages (external login handoff should stay clean)
+    // Hide on SSO pages and OBS overlays (clean capture sources)
     this.routerSub = this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe((e: NavigationEnd) => {
-      if (this.onSso(e.urlAfterRedirects)) this.visible.set(false);
+      if (this.isCleanRoute(e.urlAfterRedirects)) this.visible.set(false);
     });
-    if (this.onSso(this.router.url)) return;
+    if (this.isCleanRoute(this.router.url)) return;
     try {
       const s = await this.http.get<{ alert_enabled: boolean; alert_message: string }>(`${environment.apiUrl}/settings?t=${Date.now()}`).toPromise();
       if (s?.alert_enabled && s.alert_message) {
@@ -51,8 +51,8 @@ export class AlertBar implements OnInit, OnDestroy {
     } catch { /* no alert */ }
   }
 
-  private onSso(url: string): boolean {
-    return url.startsWith('/sso');
+  private isCleanRoute(url: string): boolean {
+    return url.startsWith('/sso') || url.startsWith('/obs-');
   }
 
   ngOnDestroy() {

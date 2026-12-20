@@ -26,6 +26,11 @@ export const routes: Routes = [
   { path: 'terms', component: TermsComponent },
   { path: 'privacy', component: PrivacyComponent },
   { path: 'alone-coin', component: AloneCoin, title: 'วิธีรับ Alone Coin | BoyAlone99 Community' },
+  {
+    path: 'obs-alone-coin',
+    loadComponent: () => import('./obs-alone-coin/obs-alone-coin').then((m) => m.ObsAloneCoin),
+    title: 'OBS Alone Coin | BoyAlone99',
+  },
   { path: 'login', component: Login, canActivate: [guestOnlyGuard] },
   { path: 'login/callback', component: LoginCallback },
   { path: 'sso', component: Sso },

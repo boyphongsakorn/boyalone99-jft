@@ -1,0 +1,262 @@
+:host {
+  display: block;
+  height: 1080px;
+  overflow: hidden;
+  width: 300px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+.obs-coin {
+  background-color: var(--paper);
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0 31px,
+    rgba(69, 107, 96, 0.06) 32px
+  );
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-ui);
+  height: 1080px;
+  overflow: hidden;
+  padding: 28px 16px 20px;
+  position: relative;
+  width: 300px;
+}
+
+.obs-coin::before {
+  border: 2px solid rgba(37, 37, 37, 0.07);
+  border-radius: 50%;
+  content: '';
+  height: 260px;
+  position: absolute;
+  right: -150px;
+  top: -90px;
+  transform: rotate(10deg);
+  width: 260px;
+}
+
+.obs-coin::after {
+  border: 2px solid rgba(168, 72, 47, 0.08);
+  border-radius: 50%;
+  bottom: -110px;
+  content: '';
+  height: 220px;
+  left: -120px;
+  position: absolute;
+  transform: rotate(-12deg);
+  width: 220px;
+}
+
+.coin-head {
+  position: relative;
+  text-align: center;
+  z-index: 1;
+}
+
+.brand {
+  align-items: center;
+  color: var(--ink);
+  display: inline-flex;
+  font-family: var(--font-hand);
+  font-size: 1.02rem;
+  font-weight: 700;
+  gap: 8px;
+  line-height: 1;
+  transform: rotate(-2deg);
+}
+
+.brand small {
+  color: var(--teal);
+  display: block;
+  font-family: var(--font-ui);
+  font-size: 0.56rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  margin-top: 4px;
+  text-transform: uppercase;
+}
+
+.brand-mark {
+  display: flex;
+  gap: 3px;
+  height: 21px;
+  transform: skew(-18deg);
+  width: 25px;
+}
+
+.brand-mark i {
+  background: #c05d46;
+  display: block;
+  width: 6px;
+}
+.brand-mark i:nth-child(2) {
+  background: var(--gold);
+  height: 78%;
+  margin-top: auto;
+}
+.brand-mark i:nth-child(3) {
+  background: var(--teal);
+  height: 54%;
+  margin-top: auto;
+}
+
+.coin-head h1 {
+  font-family: var(--font-hand);
+  font-size: 2.2rem;
+  font-weight: 700;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  margin: 20px 0 8px;
+  transform: rotate(-1deg);
+}
+
+.coin-head h1 em {
+  color: var(--coral);
+  font-style: normal;
+}
+
+.head-sub {
+  color: var(--teal);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.method-list {
+  display: grid;
+  flex: 1;
+  gap: 12px;
+  grid-auto-rows: 1fr;
+  list-style: none;
+  margin: 22px 0 0;
+  padding: 0;
+  position: relative;
+  z-index: 1;
+}
+
+.method {
+  align-items: center;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 5px 9px 6px 8px;
+  box-shadow: 3px 3px 0 var(--ink);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 40px minmax(0, 1fr);
+  padding: 12px;
+  transform: rotate(-0.5deg);
+}
+
+.method:nth-child(even) {
+  transform: rotate(0.6deg);
+}
+
+.method-icon {
+  align-items: center;
+  border-radius: 11px;
+  display: flex;
+  height: 40px;
+  justify-content: center;
+  width: 40px;
+}
+
+.method-icon svg {
+  height: 22px;
+  width: 22px;
+}
+
+.tone-peach .method-icon {
+  background: var(--coral-soft);
+  color: #8f4532;
+}
+.tone-mint .method-icon {
+  background: var(--teal-soft);
+  color: #355c51;
+}
+.tone-gold .method-icon {
+  background: var(--gold-soft);
+  color: #6d5714;
+}
+.tone-lilac .method-icon {
+  background: var(--lilac-soft);
+  color: #3f5e70;
+}
+
+.method-body {
+  min-width: 0;
+  padding-block: 4px;
+}
+
+.method-top {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+}
+
+.method-top h2 {
+  font-family: var(--font-hand);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.reward {
+  background: var(--gold-soft);
+  border: 1px solid #ddc98a;
+  border-radius: 999px;
+  color: #6d5714;
+  flex: 0 0 auto;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.25;
+  padding: 4px 8px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.reward small {
+  display: block;
+  font-size: 0.52rem;
+  font-weight: 600;
+}
+
+.method-body p {
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  margin: 5px 0 0;
+}
+
+.coin-foot {
+  border-top: 1px dashed var(--line);
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  font-size: 0.64rem;
+  gap: 3px;
+  letter-spacing: 0.04em;
+  margin-top: 14px;
+  padding-top: 11px;
+  position: relative;
+  text-align: center;
+  text-transform: uppercase;
+  z-index: 1;
+}
+
+.foot-links {
+  color: var(--teal);
+  font-weight: 600;
+}
