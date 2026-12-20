@@ -39,6 +39,10 @@ export class AlertBar implements OnInit, OnDestroy {
     if (this.isCleanRoute(this.router.url)) return;
     try {
       const s = await this.http.get<{ alert_enabled: boolean; alert_message: string }>(`${environment.apiUrl}/settings?t=${Date.now()}`).toPromise();
+      if (this.isCleanRoute(this.router.url)) {
+        this.visible.set(false);
+        return;
+      }
       if (s?.alert_enabled && s.alert_message) {
         // Only auto-show if this exact message hasn't been dismissed yet.
         // A changed message or a re-enabled alert gets a fresh key, so it shows again.
