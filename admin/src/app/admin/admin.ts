@@ -119,7 +119,7 @@ interface EventWindow {
   name: string;
   start: string;
   end: string;
-  rewardId: number | null;
+  rewardIds: number[];
   enabled: boolean;
 }
 
@@ -127,7 +127,7 @@ type EventWindowStatus = 'upcoming' | 'active' | 'ended';
 
 interface EventWindowView extends EventWindow {
   status: EventWindowStatus;
-  rewardTitle: string;
+  rewardTitles: string[];
   overlaps: string[];
 }
 
@@ -253,7 +253,7 @@ export class Admin implements OnInit {
   protected readonly eventName = signal('');
   protected readonly eventStart = signal('');
   protected readonly eventEnd = signal('');
-  protected readonly eventRewardId = signal<number | null>(null);
+  protected readonly eventRewardIds = signal<number[]>([]);
   protected readonly eventEnabled = signal(true);
 
   // SSO form
@@ -341,8 +341,9 @@ export class Admin implements OnInit {
         return {
           ...row,
           status,
-          rewardTitle:
-            row.rewardId === null ? '' : (rewardTitles.get(row.rewardId) ?? `รางวัล #${row.rewardId}`),
+          rewardTitles: row.rewardIds.map(
+            (rewardId) => rewardTitles.get(rewardId) ?? `รางวัล #${rewardId}`,
+          ),
           overlaps,
         };
       });
@@ -1159,7 +1160,7 @@ export class Admin implements OnInit {
       name,
       start,
       end,
-      rewardId: this.eventRewardId(),
+      rewardIds: [...this.eventRewardIds()],
       enabled: this.eventEnabled(),
     };
     const next = editingId
@@ -1177,7 +1178,7 @@ export class Admin implements OnInit {
     this.eventName.set(row.name);
     this.eventStart.set(row.start);
     this.eventEnd.set(row.end);
-    this.eventRewardId.set(row.rewardId);
+    this.eventRewardIds.set([...row.rewardIds]);
     this.eventEnabled.set(row.enabled);
   }
 
@@ -1186,8 +1187,16 @@ export class Admin implements OnInit {
     this.eventName.set('');
     this.eventStart.set('');
     this.eventEnd.set('');
-    this.eventRewardId.set(null);
+    this.eventRewardIds.set([]);
     this.eventEnabled.set(true);
+  }
+
+  protected setEventRewardIds(value: number[] | null): void {
+    this.eventRewardIds.set(
+      Array.isArray(value)
+        ? value.filter((id): id is number => typeof id === 'number' && Number.isFinite(id))
+        : [],
+    );
   }
 
   protected async toggleEventWindow(row: EventWindowView): Promise<void> {
@@ -1277,15 +1286,24 @@ export class Admin implements OnInit {
         const startMs = this.localMs(start);
         const endMs = this.localMs(end);
         if (!name || startMs === null || endMs === null || endMs <= startMs) continue;
-        const rawRewardId = row['rewardId'];
-        const rewardId =
-          typeof rawRewardId === 'number' && Number.isFinite(rawRewardId) ? rawRewardId : null;
+        const rawRewardIds = row['rewardIds'];
+        let rewardIds: number[] = [];
+        if (Array.isArray(rawRewardIds)) {
+          rewardIds = rawRewardIds.filter(
+            (id): id is number => typeof id === 'number' && Number.isFinite(id),
+          );
+        } else {
+          const legacyRewardId = row['rewardId'];
+          if (typeof legacyRewardId === 'number' && Number.isFinite(legacyRewardId)) {
+            rewardIds = [legacyRewardId];
+          }
+        }
         const rawId = row['id'];
         const id =
           typeof rawId === 'string' && rawId
             ? rawId
             : `ew-${Date.now()}-${rows.length}-${Math.random().toString(36).slice(2, 8)}`;
-        rows.push({ id, name, start, end, rewardId, enabled: row['enabled'] !== false });
+        rows.push({ id, name, start, end, rewardIds, enabled: row['enabled'] !== false });
       }
       return rows;
     } catch {

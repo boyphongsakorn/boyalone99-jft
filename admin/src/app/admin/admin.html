@@ -838,17 +838,22 @@
                   <label for="event-reward">Automation · เปิดรางวัลอัตโนมัติ</label>
                   <select
                     id="event-reward"
-                    [ngModel]="eventRewardId()"
-                    (ngModelChange)="eventRewardId.set($event)"
+                    class="event-reward-select"
+                    multiple
+                    size="5"
+                    aria-describedby="event-reward-hint"
+                    [ngModel]="eventRewardIds()"
+                    (ngModelChange)="setEventRewardIds($event)"
                   >
-                    <option [ngValue]="null">ไม่เปิดรางวัลอัตโนมัติ</option>
                     @for (reward of rewards(); track reward.id) {
                       <option [ngValue]="reward.id">
                         {{ reward.title }} · #{{ reward.id }}{{ reward.enabled ? '' : ' (ปิดอยู่)' }}
                       </option>
                     }
                   </select>
-                  <p class="hint">ช่วงที่อีเวนต์กำลังทำงาน ระบบจะเปิดรางวัลที่เลือกให้อัตโนมัติ</p>
+                  <p id="event-reward-hint" class="hint">
+                    เลือกได้หลายรางวัล (กด Ctrl/Cmd ค้างแล้วคลิก) · ช่วงที่อีเวนต์กำลังทำงาน ระบบจะเปิดรางวัลที่เลือกให้อัตโนมัติ{{ eventRewardIds().length > 0 ? ' · เลือกแล้ว ' + eventRewardIds().length + ' รางวัล' : ' · ไม่ได้เลือก = ไม่เปิดรางวัลอัตโนมัติ' }}
+                  </p>
                 </div>
               </div>
 
@@ -926,8 +931,12 @@
                             <span class="sub">ถึง {{ formatDate(row.end) }}</span>
                           </td>
                           <td>
-                            @if (row.rewardTitle) {
-                              {{ row.rewardTitle }}
+                            @if (row.rewardTitles.length > 0) {
+                              <div class="reward-tags">
+                                @for (title of row.rewardTitles; track title) {
+                                  <span class="badge is-info">{{ title }}</span>
+                                }
+                              </div>
                             } @else {
                               —
                             }

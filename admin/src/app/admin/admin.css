@@ -535,3 +535,20 @@
   margin: 0;
   padding-left: 18px;
 }
+
+/* Multi-select event automation rewards */
+.event-reward-select {
+  min-height: 132px;
+  padding: 6px;
+}
+
+.event-reward-select option {
+  border-radius: 4px;
+  padding: 5px 8px;
+}
+
+.reward-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
