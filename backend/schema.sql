@@ -95,12 +95,13 @@ CREATE TABLE IF NOT EXISTS sso_clients (
 -- Site Settings Table
 CREATE TABLE IF NOT EXISTS settings (
     `key` VARCHAR(255) PRIMARY KEY,
-    `value` VARCHAR(255) NOT NULL
+    `value` TEXT NOT NULL
 );
 
 INSERT IGNORE INTO settings (`key`, `value`) VALUES ('claim_enabled', '1');
 INSERT IGNORE INTO settings (`key`, `value`) VALUES ('alert_enabled', '0');
 INSERT IGNORE INTO settings (`key`, `value`) VALUES ('alert_message', '');
+INSERT IGNORE INTO settings (`key`, `value`) VALUES ('event_windows', '[]');
 
 -- Coin Transaction History Table
 CREATE TABLE IF NOT EXISTS coin_history (

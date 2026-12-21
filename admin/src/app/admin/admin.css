@@ -513,3 +513,25 @@
     width: 100%;
   }
 }
+
+/* Event window overlap alert */
+.event-alert {
+  background: var(--warn-bg);
+  border: 1px solid #d8bd78;
+  border-radius: var(--radius-sm);
+  color: var(--warn);
+  font-size: 0.82rem;
+  line-height: 1.55;
+  padding: 10px 12px;
+}
+
+.event-alert b {
+  display: block;
+  font-size: 0.84rem;
+  margin-bottom: 4px;
+}
+
+.event-alert ul {
+  margin: 0;
+  padding-left: 18px;
+}

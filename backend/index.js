@@ -69,6 +69,8 @@ function buildAvatarUrl(userId, storedAvatar) {
     )`);
     // Existing tables created before per-site provider control existed
     await backfill("ALTER TABLE sso_clients ADD COLUMN providers VARCHAR(255) NOT NULL DEFAULT 'discord,twitch,youtube'");
+    // Event windows are stored as JSON in settings; widen legacy VARCHAR(255) values
+    await backfill("ALTER TABLE settings MODIFY COLUMN `value` TEXT NOT NULL");
   };
   // Probe with a cheap query; retry until DB is reachable, then migrate
   for (let attempt = 1; attempt <= 30; attempt++) {

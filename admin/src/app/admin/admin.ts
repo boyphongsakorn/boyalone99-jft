@@ -114,6 +114,28 @@ interface Toast {
   tone: ToastTone;
 }
 
+interface EventWindow {
+  id: string;
+  name: string;
+  start: string;
+  end: string;
+  rewardId: number | null;
+  enabled: boolean;
+}
+
+type EventWindowStatus = 'upcoming' | 'active' | 'ended';
+
+interface EventWindowView extends EventWindow {
+  status: EventWindowStatus;
+  rewardTitle: string;
+  overlaps: string[];
+}
+
+interface EventOverlap {
+  a: EventWindow;
+  b: EventWindow;
+}
+
 interface NavItem {
   id: AdminTab;
   label: string;
@@ -225,6 +247,15 @@ export class Admin implements OnInit {
   protected readonly fulfillLoading = signal(false);
   protected manualRedemptionId = '';
 
+  // Event window scheduler
+  protected readonly eventWindows = signal<EventWindow[]>([]);
+  protected readonly eventEditingId = signal<string | null>(null);
+  protected readonly eventName = signal('');
+  protected readonly eventStart = signal('');
+  protected readonly eventEnd = signal('');
+  protected readonly eventRewardId = signal<number | null>(null);
+  protected readonly eventEnabled = signal(true);
+
   // SSO form
   protected readonly ssoProviders = ['discord', 'twitch', 'youtube'] as const;
   protected ssoForm: { name: string; redirect_uri: string; providers: string[] } = {
@@ -242,6 +273,80 @@ export class Admin implements OnInit {
   );
 
   protected readonly recentCoins = computed(() => this.coinHistory().slice(0, 6));
+
+  protected readonly eventOverlaps = computed<EventOverlap[]>(() => {
+    const rows = this.eventWindows();
+    const pairs: EventOverlap[] = [];
+    for (let i = 0; i < rows.length; i += 1) {
+      const a = rows[i];
+      const aStart = this.localMs(a.start);
+      const aEnd = this.localMs(a.end);
+      if (aStart === null || aEnd === null || aEnd <= aStart) continue;
+      for (let j = i + 1; j < rows.length; j += 1) {
+        const b = rows[j];
+        const bStart = this.localMs(b.start);
+        const bEnd = this.localMs(b.end);
+        if (bStart === null || bEnd === null || bEnd <= bStart) continue;
+        if (this.rangesOverlap(aStart, aEnd, bStart, bEnd)) pairs.push({ a, b });
+      }
+    }
+    return pairs;
+  });
+
+  protected readonly draftEventOverlaps = computed<EventWindow[]>(() => {
+    const startMs = this.localMs(this.eventStart());
+    const endMs = this.localMs(this.eventEnd());
+    if (startMs === null || endMs === null || endMs <= startMs) return [];
+    const editingId = this.eventEditingId();
+    return this.eventWindows().filter((row) => {
+      if (row.id === editingId) return false;
+      const rowStart = this.localMs(row.start);
+      const rowEnd = this.localMs(row.end);
+      return (
+        rowStart !== null &&
+        rowEnd !== null &&
+        rowEnd > rowStart &&
+        this.rangesOverlap(startMs, endMs, rowStart, rowEnd)
+      );
+    });
+  });
+
+  protected readonly eventWindowViews = computed<EventWindowView[]>(() => {
+    const rows = this.eventWindows();
+    const now = Date.now();
+    const rewardTitles = new Map<number, string>();
+    for (const reward of this.rewards()) {
+      if (reward.id !== undefined) rewardTitles.set(reward.id, reward.title);
+    }
+    return [...rows]
+      .sort((a, b) => (this.localMs(a.start) ?? 0) - (this.localMs(b.start) ?? 0))
+      .map((row) => {
+        const startMs = this.localMs(row.start) ?? 0;
+        const endMs = this.localMs(row.end) ?? 0;
+        const status: EventWindowStatus =
+          now >= endMs ? 'ended' : now >= startMs ? 'active' : 'upcoming';
+        const overlaps = rows
+          .filter((other) => {
+            if (other.id === row.id) return false;
+            const otherStart = this.localMs(other.start);
+            const otherEnd = this.localMs(other.end);
+            return (
+              otherStart !== null &&
+              otherEnd !== null &&
+              otherEnd > otherStart &&
+              this.rangesOverlap(startMs, endMs, otherStart, otherEnd)
+            );
+          })
+          .map((other) => other.name);
+        return {
+          ...row,
+          status,
+          rewardTitle:
+            row.rewardId === null ? '' : (rewardTitles.get(row.rewardId) ?? `รางวัล #${row.rewardId}`),
+          overlaps,
+        };
+      });
+  });
 
   protected readonly stats = computed<OverviewStats>(() => {
     const users = this.users();
@@ -405,6 +510,8 @@ export class Admin implements OnInit {
         this.alertEnabled.set(alert?.value === '1');
         const message = settings.find((s) => s.key === 'alert_message');
         this.alertMessage = message?.value ?? '';
+        const eventWindows = settings.find((s) => s.key === 'event_windows');
+        this.eventWindows.set(this.parseEventWindows(eventWindows?.value));
       }
       this.lastUpdated.set(new Date());
     } catch (error) {
@@ -1019,6 +1126,195 @@ export class Admin implements OnInit {
     } finally {
       this.savingSetting.set(null);
     }
+  }
+
+  // --- Event windows ----------------------------------------------------
+
+  protected async saveEventWindow(): Promise<void> {
+    const name = this.eventName().trim();
+    const start = this.eventStart();
+    const end = this.eventEnd();
+    const startMs = this.localMs(start);
+    const endMs = this.localMs(end);
+    if (!name) {
+      this.notify('ต้องใส่ชื่ออีเวนต์', 'error');
+      return;
+    }
+    if (startMs === null || endMs === null) {
+      this.notify('ต้องเลือกเวลาเริ่มและเวลาสิ้นสุด', 'error');
+      return;
+    }
+    if (endMs <= startMs) {
+      this.notify('เวลาสิ้นสุดต้องหลังเวลาเริ่ม', 'error');
+      return;
+    }
+    const overlapping = this.draftEventOverlaps();
+    if (overlapping.length > 0) {
+      this.notify(`ช่วงเวลาซ้อนทับกับ: ${overlapping.map((row) => row.name).join(', ')}`, 'error');
+      return;
+    }
+    const editingId = this.eventEditingId();
+    const item: EventWindow = {
+      id: editingId ?? `ew-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      name,
+      start,
+      end,
+      rewardId: this.eventRewardId(),
+      enabled: this.eventEnabled(),
+    };
+    const next = editingId
+      ? this.eventWindows().map((row) => (row.id === editingId ? item : row))
+      : [...this.eventWindows(), item];
+    const saved = await this.persistEventWindows(
+      next,
+      editingId ? `บันทึกอีเวนต์ “${name}” แล้ว` : `เพิ่มอีเวนต์ “${name}” แล้ว`,
+    );
+    if (saved) this.resetEventWindowForm();
+  }
+
+  protected editEventWindow(row: EventWindow): void {
+    this.eventEditingId.set(row.id);
+    this.eventName.set(row.name);
+    this.eventStart.set(row.start);
+    this.eventEnd.set(row.end);
+    this.eventRewardId.set(row.rewardId);
+    this.eventEnabled.set(row.enabled);
+  }
+
+  protected resetEventWindowForm(): void {
+    this.eventEditingId.set(null);
+    this.eventName.set('');
+    this.eventStart.set('');
+    this.eventEnd.set('');
+    this.eventRewardId.set(null);
+    this.eventEnabled.set(true);
+  }
+
+  protected async toggleEventWindow(row: EventWindowView): Promise<void> {
+    const key = `event-window:${row.id}`;
+    if (this.isBusy(key)) return;
+    const next = this.eventWindows().map((w) =>
+      w.id === row.id ? { ...w, enabled: !w.enabled } : w,
+    );
+    this.markBusy(key);
+    try {
+      await this.persistEventWindows(next, `${row.name}: ${row.enabled ? 'ปิด' : 'เปิด'}อัตโนมัติ`);
+    } finally {
+      this.clearBusy(key);
+    }
+  }
+
+  protected async deleteEventWindow(row: EventWindowView): Promise<void> {
+    if (!this.confirm(`ลบอีเวนต์ “${row.name}” ใช่ไหม?`)) return;
+    const key = `event-window:${row.id}`;
+    if (this.isBusy(key)) return;
+    this.markBusy(key);
+    try {
+      const saved = await this.persistEventWindows(
+        this.eventWindows().filter((w) => w.id !== row.id),
+        `ลบอีเวนต์ “${row.name}” แล้ว`,
+      );
+      if (saved && this.eventEditingId() === row.id) this.resetEventWindowForm();
+    } finally {
+      this.clearBusy(key);
+    }
+  }
+
+  protected eventStatusLabel(status: EventWindowStatus): string {
+    switch (status) {
+      case 'active':
+        return 'กำลังทำงาน';
+      case 'ended':
+        return 'จบแล้ว';
+      default:
+        return 'รอเริ่ม';
+    }
+  }
+
+  protected eventStatusTone(status: EventWindowStatus): string {
+    switch (status) {
+      case 'active':
+        return 'is-ok';
+      case 'ended':
+        return '';
+      default:
+        return 'is-info';
+    }
+  }
+
+  private async persistEventWindows(next: EventWindow[], message: string): Promise<boolean> {
+    this.savingSetting.set('event-window');
+    try {
+      await this.http
+        .put(`${environment.apiUrl}/admin/settings/event_windows`, { value: JSON.stringify(next) })
+        .toPromise();
+      this.eventWindows.set(next);
+      this.notify(message, 'ok');
+      return true;
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'บันทึกอีเวนต์ไม่สำเร็จ', 'error');
+      return false;
+    } finally {
+      this.savingSetting.set(null);
+    }
+  }
+
+  private parseEventWindows(raw: string | undefined): EventWindow[] {
+    if (!raw) return [];
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      const rows: EventWindow[] = [];
+      for (const item of parsed) {
+        if (typeof item !== 'object' || item === null) continue;
+        const row = item as Record<string, unknown>;
+        const rawName = row['name'];
+        const rawStart = row['start'];
+        const rawEnd = row['end'];
+        const name = typeof rawName === 'string' ? rawName.trim() : '';
+        const start = typeof rawStart === 'string' ? rawStart : '';
+        const end = typeof rawEnd === 'string' ? rawEnd : '';
+        const startMs = this.localMs(start);
+        const endMs = this.localMs(end);
+        if (!name || startMs === null || endMs === null || endMs <= startMs) continue;
+        const rawRewardId = row['rewardId'];
+        const rewardId =
+          typeof rawRewardId === 'number' && Number.isFinite(rawRewardId) ? rawRewardId : null;
+        const rawId = row['id'];
+        const id =
+          typeof rawId === 'string' && rawId
+            ? rawId
+            : `ew-${Date.now()}-${rows.length}-${Math.random().toString(36).slice(2, 8)}`;
+        rows.push({ id, name, start, end, rewardId, enabled: row['enabled'] !== false });
+      }
+      return rows;
+    } catch {
+      return [];
+    }
+  }
+
+  private localMs(value: string): number | null {
+    if (!value) return null;
+    const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
+    if (match) {
+      const date = new Date(
+        Number(match[1]),
+        Number(match[2]) - 1,
+        Number(match[3]),
+        Number(match[4]),
+        Number(match[5]),
+        Number(match[6] ?? 0),
+      );
+      const time = date.getTime();
+      return Number.isNaN(time) ? null : time;
+    }
+    const parsed = new Date(value);
+    const time = parsed.getTime();
+    return Number.isNaN(time) ? null : time;
+  }
+
+  private rangesOverlap(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
+    return aStart < bEnd && bStart < aEnd;
   }
 
   // --- SSO --------------------------------------------------------------
