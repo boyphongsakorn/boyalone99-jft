@@ -311,6 +311,18 @@ export class Admin implements OnInit {
     });
   });
 
+  protected readonly allRewardIds = computed(() =>
+    this.rewards()
+      .map((reward) => reward.id)
+      .filter((id): id is number => typeof id === 'number'),
+  );
+
+  protected readonly allEventRewardsSelected = computed(() => {
+    const all = this.allRewardIds();
+    const selected = new Set(this.eventRewardIds());
+    return all.length > 0 && all.every((id) => selected.has(id));
+  });
+
   protected readonly eventWindowViews = computed<EventWindowView[]>(() => {
     const rows = this.eventWindows();
     const now = Date.now();
@@ -1189,6 +1201,14 @@ export class Admin implements OnInit {
     this.eventEnd.set('');
     this.eventRewardIds.set([]);
     this.eventEnabled.set(true);
+  }
+
+  protected selectAllEventRewards(): void {
+    this.eventRewardIds.set([...this.allRewardIds()]);
+  }
+
+  protected clearEventRewards(): void {
+    this.eventRewardIds.set([]);
   }
 
   protected setEventRewardIds(value: number[] | null): void {

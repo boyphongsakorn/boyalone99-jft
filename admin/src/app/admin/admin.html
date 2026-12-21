@@ -835,7 +835,24 @@
                   />
                 </div>
                 <div class="field is-wide">
-                  <label for="event-reward">Automation · เปิดรางวัลอัตโนมัติ</label>
+                  <div class="event-reward-head">
+                    <label for="event-reward">Automation · เปิดรางวัลอัตโนมัติ</label>
+                    <div class="panel-tools">
+                      <button
+                        type="button"
+                        class="btn btn-sm"
+                        (click)="selectAllEventRewards()"
+                        [disabled]="rewards().length === 0 || allEventRewardsSelected()"
+                      >
+                        เลือกทั้งหมด
+                      </button>
+                      @if (eventRewardIds().length > 0) {
+                        <button type="button" class="btn btn-sm" (click)="clearEventRewards()">
+                          ล้างการเลือก
+                        </button>
+                      }
+                    </div>
+                  </div>
                   <select
                     id="event-reward"
                     class="event-reward-select"
