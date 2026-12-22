@@ -392,3 +392,10 @@ button:focus-visible {
   .modal-backdrop,
   .modal-card { animation: none; }
 }
+
+.claim-alert-wrap {
+  margin-inline: auto;
+  max-width: 1200px;
+  position: relative;
+  z-index: 1;
+}

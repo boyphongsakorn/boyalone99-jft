@@ -129,6 +129,8 @@ app.get('/settings', async (req, res) => {
       claim_enabled: settings.claim_enabled !== '0',
       alert_enabled: settings.alert_enabled === '1',
       alert_message: settings.alert_message || '',
+      claim_alert_enabled: settings.claim_alert_enabled === '1',
+      claim_alert_message: settings.claim_alert_message || '',
     });
   } catch (error) {
     console.error('Database Error:', error);

@@ -17,12 +17,13 @@ import { HttpClient } from '@angular/common/http';
 import { environment } from '../../environments/environment';
 import { Reward } from '../reward-detail/reward-data';
 import { SiteHeader } from '../site-header/site-header';
+import { ClaimAlert } from '../claim-alert/claim-alert';
 
 type ContactType = 'email' | 'epic_id' | 'warframe_ign';
 type ClaimState = 'ready' | 'login' | 'short' | 'claimed' | 'soldout' | 'closed';
 
 @Component({
-  imports: [DecimalPipe, RouterLink, FormsModule, SiteHeader],
+  imports: [DecimalPipe, RouterLink, FormsModule, SiteHeader, ClaimAlert],
   selector: 'app-rewards',
   styleUrl: './rewards.css',
   templateUrl: './rewards.html',
@@ -45,6 +46,7 @@ export class Rewards implements OnInit {
   protected readonly rewards = signal<readonly Reward[]>([]);
   protected readonly loading = signal(true);
   protected readonly claimEnabled = signal(false);
+  protected readonly claimAlertMessage = signal('');
   protected readonly searchQuery = signal('');
   protected readonly affordableOnly = signal(false);
   protected readonly profileEmail = signal<string | null>(null);
@@ -112,7 +114,13 @@ export class Rewards implements OnInit {
     // Fetch independently — one failing should not block the other.
     const [rewardsResult, settingsResult] = await Promise.allSettled([
       this.http.get<Reward[]>(`${environment.apiUrl}/rewards?${bust}`).toPromise(),
-      this.http.get<{ claim_enabled: boolean }>(`${environment.apiUrl}/settings?${bust}`).toPromise(),
+      this.http
+        .get<{
+          claim_enabled?: boolean;
+          claim_alert_enabled?: boolean;
+          claim_alert_message?: string;
+        }>(`${environment.apiUrl}/settings?${bust}`)
+        .toPromise(),
     ]);
 
     if (rewardsResult.status === 'fulfilled' && rewardsResult.value) {
@@ -128,7 +136,13 @@ export class Rewards implements OnInit {
     }
 
     if (settingsResult.status === 'fulfilled') {
-      this.claimEnabled.set(settingsResult.value?.claim_enabled === true);
+      const settings = settingsResult.value;
+      this.claimEnabled.set(settings?.claim_enabled === true);
+      this.claimAlertMessage.set(
+        settings?.claim_alert_enabled && settings.claim_alert_message
+          ? settings.claim_alert_message
+          : '',
+      );
     } else {
       console.error('Failed to fetch settings', settingsResult);
       this.claimEnabled.set(false);

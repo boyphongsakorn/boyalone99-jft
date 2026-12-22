@@ -28,6 +28,10 @@
     <p class="notice" role="status">{{ message }}</p>
   }
 
+  <div class="claim-alert-wrap">
+    <app-claim-alert [message]="claimAlertMessage()" />
+  </div>
+
   <section class="catalog" aria-labelledby="catalog-title">
     <div class="catalog-bar">
       <div class="catalog-heading">

@@ -205,6 +205,8 @@ export class Admin implements OnInit {
   protected readonly claimEnabled = signal(true);
   protected readonly alertEnabled = signal(false);
   protected alertMessage = '';
+  protected readonly claimAlertEnabled = signal(false);
+  protected claimAlertMessage = '';
 
   /** Keys of rows with an in-flight write, so a control can show busy state. */
   protected readonly busyKeys = signal<ReadonlySet<string>>(new Set());
@@ -523,6 +525,10 @@ export class Admin implements OnInit {
         this.alertEnabled.set(alert?.value === '1');
         const message = settings.find((s) => s.key === 'alert_message');
         this.alertMessage = message?.value ?? '';
+        const claimAlert = settings.find((s) => s.key === 'claim_alert_enabled');
+        this.claimAlertEnabled.set(claimAlert?.value === '1');
+        const claimAlertMessage = settings.find((s) => s.key === 'claim_alert_message');
+        this.claimAlertMessage = claimAlertMessage?.value ?? '';
         const eventWindows = settings.find((s) => s.key === 'event_windows');
         this.eventWindows.set(this.parseEventWindows(eventWindows?.value));
       }
@@ -1006,6 +1012,36 @@ export class Admin implements OnInit {
       this.notify('บันทึกข้อความประกาศแล้ว', 'ok');
     } catch (error) {
       this.notify(this.readError(error) ?? 'บันทึกข้อความประกาศไม่สำเร็จ', 'error');
+    } finally {
+      this.savingSetting.set(null);
+    }
+  }
+
+  protected async toggleClaimAlert(): Promise<void> {
+    const next = !this.claimAlertEnabled();
+    this.savingSetting.set('claim-alert');
+    try {
+      await this.http
+        .put(`${environment.apiUrl}/admin/settings/claim_alert_enabled`, { value: next ? '1' : '0' })
+        .toPromise();
+      this.claimAlertEnabled.set(next);
+      this.notify(next ? 'เปิดกล่องแจ้งเตือนก่อนแลกแล้ว' : 'ปิดกล่องแจ้งเตือนก่อนแลกแล้ว', 'ok');
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'บันทึกการตั้งค่าไม่สำเร็จ', 'error');
+    } finally {
+      this.savingSetting.set(null);
+    }
+  }
+
+  protected async saveClaimAlert(): Promise<void> {
+    this.savingSetting.set('claim-alert-message');
+    try {
+      await this.http
+        .put(`${environment.apiUrl}/admin/settings/claim_alert_message`, { value: this.claimAlertMessage })
+        .toPromise();
+      this.notify('บันทึกข้อความแจ้งเตือนก่อนแลกแล้ว', 'ok');
+    } catch (error) {
+      this.notify(this.readError(error) ?? 'บันทึกข้อความแจ้งเตือนไม่สำเร็จ', 'error');
     } finally {
       this.savingSetting.set(null);
     }

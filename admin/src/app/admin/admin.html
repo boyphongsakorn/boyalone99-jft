@@ -779,6 +779,52 @@
               </div>
             </section>
 
+            <section class="panel" aria-labelledby="claim-alert-setting-title">
+              <div class="panel-head">
+                <div>
+                  <h2 id="claim-alert-setting-title">กล่องแจ้งเตือนก่อนแลก</h2>
+                  <p class="panel-sub">ข้อความนี้แสดงเป็นกล่องแจ้งเตือนก่อนส่วนแลกรางวัลบนหน้าเว็บ</p>
+                </div>
+              </div>
+              <div class="toggle-row">
+                <span>
+                  <b>แสดงกล่องแจ้งเตือนก่อนแลก</b>
+                  <small>{{ claimAlertEnabled() ? 'ผู้ใช้เห็นกล่องแจ้งเตือนก่อนแลกรางวัล' : 'ซ่อนกล่องแจ้งเตือนก่อนแลก' }}</small>
+                </span>
+                <button
+                  type="button"
+                  class="switch"
+                  role="switch"
+                  [attr.aria-checked]="claimAlertEnabled()"
+                  aria-label="แสดงกล่องแจ้งเตือนก่อนแลกรางวัล"
+                  [disabled]="savingSetting() === 'claim-alert'"
+                  (click)="toggleClaimAlert()"
+                ></button>
+              </div>
+              <div class="field mt-12">
+                <label for="claim-alert-message">ข้อความแจ้งเตือนก่อนแลก</label>
+                <textarea
+                  id="claim-alert-message"
+                  rows="3"
+                  maxlength="500"
+                  [(ngModel)]="claimAlertMessage"
+                  placeholder="เช่น กรุณาเตรียมอีเมลหรือบัญชีเกมให้พร้อมก่อนแลกรางวัล"
+                ></textarea>
+                <p class="hint">{{ claimAlertMessage.length }} / 500 ตัวอักษร</p>
+              </div>
+              <div class="form-actions">
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  (click)="saveClaimAlert()"
+                  [disabled]="savingSetting() === 'claim-alert-message'"
+                  [attr.aria-busy]="savingSetting() === 'claim-alert-message' ? 'true' : null"
+                >
+                  {{ savingSetting() === 'claim-alert-message' ? 'กำลังบันทึก…' : 'บันทึกข้อความแจ้งเตือน' }}
+                </button>
+              </div>
+            </section>
+
             <section class="panel" aria-labelledby="event-window-title">
               <div class="panel-head">
                 <div>
