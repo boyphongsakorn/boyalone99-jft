@@ -28,10 +28,6 @@
     <p class="notice" role="status">{{ message }}</p>
   }
 
-  <div class="claim-alert-wrap">
-    <app-claim-alert [message]="claimAlertMessage()" />
-  </div>
-
   <section class="catalog" aria-labelledby="catalog-title">
     <div class="catalog-bar">
       <div class="catalog-heading">
@@ -141,6 +137,8 @@
                 <span class="tag">1 ครั้ง/คน</span>
               }
             </div>
+
+            <app-claim-alert [message]="claimAlert(reward)" />
 
             <div class="card-foot">
               <a class="details-link" [routerLink]="['/reward', reward.id]" [attr.aria-label]="'ดูรายละเอียด ' + reward.title">

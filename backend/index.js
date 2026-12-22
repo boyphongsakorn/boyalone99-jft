@@ -54,6 +54,8 @@ function buildAvatarUrl(userId, storedAvatar) {
     await backfill("ALTER TABLE rewards ADD COLUMN claimable TINYINT(1) NOT NULL DEFAULT 1");
     await backfill("ALTER TABLE rewards ADD COLUMN one_per_user TINYINT(1) NOT NULL DEFAULT 0");
     await backfill("ALTER TABLE rewards ADD COLUMN sort_order INT NOT NULL DEFAULT 0");
+    await backfill("ALTER TABLE rewards ADD COLUMN pre_claim_alert_enabled TINYINT(1) NOT NULL DEFAULT 0");
+    await backfill("ALTER TABLE rewards ADD COLUMN pre_claim_alert_message TEXT NULL");
     await backfill("ALTER TABLE users ADD COLUMN warframe_ign VARCHAR(255) NULL");
     await backfill("ALTER TABLE users ADD COLUMN disabled TINYINT(1) NOT NULL DEFAULT 0");
     await backfill("ALTER TABLE users ADD COLUMN google_sub VARCHAR(255) NULL");
@@ -129,8 +131,6 @@ app.get('/settings', async (req, res) => {
       claim_enabled: settings.claim_enabled !== '0',
       alert_enabled: settings.alert_enabled === '1',
       alert_message: settings.alert_message || '',
-      claim_alert_enabled: settings.claim_alert_enabled === '1',
-      claim_alert_message: settings.claim_alert_message || '',
     });
   } catch (error) {
     console.error('Database Error:', error);
@@ -418,12 +418,12 @@ app.post('/admin/users/:id/coins', checkAdminAuth, async (req, res) => {
 // Create reward
 app.post('/admin/rewards', checkAdminAuth, async (req, res) => {
   try {
-    const { title, description, cost, accent, icon, stock, enabled, claimable, one_per_user, contact_type } = req.body;
+    const { title, description, cost, accent, icon, stock, enabled, claimable, one_per_user, contact_type, pre_claim_alert_enabled, pre_claim_alert_message } = req.body;
     if (!title || cost === undefined) return res.status(400).json({ error: 'title and cost required' });
     const [maxRow] = await pool.query('SELECT COALESCE(MAX(sort_order), -1) + 1 AS nextOrder FROM rewards');
     const [result] = await pool.query(
-      'INSERT INTO rewards (title, description, cost, accent, icon, stock, enabled, claimable, one_per_user, sort_order, contact_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [title, description || '', Number(cost) || 0, accent || 'peach', icon || '✦', Number(stock) || 0, enabled === false || enabled === 0 || enabled === '0' ? 0 : 1, claimable === false || claimable === 0 || claimable === '0' ? 0 : 1, one_per_user === false || one_per_user === 0 || one_per_user === '0' ? 0 : 1, Number(maxRow[0]?.nextOrder ?? 0), contact_type || null]
+      'INSERT INTO rewards (title, description, cost, accent, icon, stock, enabled, claimable, one_per_user, sort_order, contact_type, pre_claim_alert_enabled, pre_claim_alert_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [title, description || '', Number(cost) || 0, accent || 'peach', icon || '✦', Number(stock) || 0, enabled === false || enabled === 0 || enabled === '0' ? 0 : 1, claimable === false || claimable === 0 || claimable === '0' ? 0 : 1, one_per_user === false || one_per_user === 0 || one_per_user === '0' ? 0 : 1, Number(maxRow[0]?.nextOrder ?? 0), contact_type || null, pre_claim_alert_enabled === true || pre_claim_alert_enabled === 1 || pre_claim_alert_enabled === '1' ? 1 : 0, pre_claim_alert_message || null]
     );
     const [rows] = await pool.query('SELECT *, (enabled <> 0) AS enabled, (claimable <> 0) AS claimable, (one_per_user <> 0) AS one_per_user FROM rewards WHERE id = ?', [result.insertId]);
     res.status(201).json(rows[0]);
@@ -470,10 +470,10 @@ app.put('/admin/rewards/:id', checkAdminAuth, async (req, res) => {
     const { id } = req.params;
     // Guard: if id is not numeric, this route was hit by mistake (e.g. /reorder defined after)
     if (!/^\d+$/.test(String(id))) return res.status(404).json({ error: 'Reward not found' });
-    const { title, description, cost, accent, icon, stock, enabled, claimable, one_per_user, contact_type } = req.body;
+    const { title, description, cost, accent, icon, stock, enabled, claimable, one_per_user, contact_type, pre_claim_alert_enabled, pre_claim_alert_message } = req.body;
     await pool.query(
-      'UPDATE rewards SET title = ?, description = ?, cost = ?, accent = ?, icon = ?, stock = ?, enabled = ?, claimable = ?, one_per_user = ?, contact_type = ? WHERE id = ?',
-      [title, description || '', Number(cost) || 0, accent || 'peach', icon || '✦', Number(stock) || 0, enabled === false || enabled === 0 || enabled === '0' ? 0 : 1, claimable === false || claimable === 0 || claimable === '0' ? 0 : 1, one_per_user === false || one_per_user === 0 || one_per_user === '0' ? 0 : 1, contact_type || null, id]
+      'UPDATE rewards SET title = ?, description = ?, cost = ?, accent = ?, icon = ?, stock = ?, enabled = ?, claimable = ?, one_per_user = ?, contact_type = ?, pre_claim_alert_enabled = ?, pre_claim_alert_message = ? WHERE id = ?',
+      [title, description || '', Number(cost) || 0, accent || 'peach', icon || '✦', Number(stock) || 0, enabled === false || enabled === 0 || enabled === '0' ? 0 : 1, claimable === false || claimable === 0 || claimable === '0' ? 0 : 1, one_per_user === false || one_per_user === 0 || one_per_user === '0' ? 0 : 1, contact_type || null, pre_claim_alert_enabled === true || pre_claim_alert_enabled === 1 || pre_claim_alert_enabled === '1' ? 1 : 0, pre_claim_alert_message || null, id]
     );
     const [rows] = await pool.query('SELECT *, (enabled <> 0) AS enabled, (claimable <> 0) AS claimable, (one_per_user <> 0) AS one_per_user FROM rewards WHERE id = ?', [id]);
     if (rows.length === 0) return res.status(404).json({ error: 'Reward not found' });

@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS rewards (
     claimable TINYINT(1) NOT NULL DEFAULT 1,
     one_per_user TINYINT(1) NOT NULL DEFAULT 0,
     sort_order INT NOT NULL DEFAULT 0,
+    pre_claim_alert_enabled TINYINT(1) NOT NULL DEFAULT 0,
+    pre_claim_alert_message TEXT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 ALTER TABLE rewards ADD COLUMN IF NOT EXISTS enabled TINYINT(1) NOT NULL DEFAULT 1;
@@ -40,6 +42,8 @@ ALTER TABLE rewards ADD COLUMN IF NOT EXISTS contact_type VARCHAR(50) NULL;
 ALTER TABLE rewards ADD COLUMN IF NOT EXISTS claimable TINYINT(1) NOT NULL DEFAULT 1;
 ALTER TABLE rewards ADD COLUMN IF NOT EXISTS one_per_user TINYINT(1) NOT NULL DEFAULT 0;
 ALTER TABLE rewards ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0;
+ALTER TABLE rewards ADD COLUMN IF NOT EXISTS pre_claim_alert_enabled TINYINT(1) NOT NULL DEFAULT 0;
+ALTER TABLE rewards ADD COLUMN IF NOT EXISTS pre_claim_alert_message TEXT NULL;
 
 -- Redemption History Table
 CREATE TABLE IF NOT EXISTS redemption_history (
@@ -102,8 +106,6 @@ INSERT IGNORE INTO settings (`key`, `value`) VALUES ('claim_enabled', '1');
 INSERT IGNORE INTO settings (`key`, `value`) VALUES ('alert_enabled', '0');
 INSERT IGNORE INTO settings (`key`, `value`) VALUES ('alert_message', '');
 INSERT IGNORE INTO settings (`key`, `value`) VALUES ('event_windows', '[]');
-INSERT IGNORE INTO settings (`key`, `value`) VALUES ('claim_alert_enabled', '0');
-INSERT IGNORE INTO settings (`key`, `value`) VALUES ('claim_alert_message', '');
 
 -- Coin Transaction History Table
 CREATE TABLE IF NOT EXISTS coin_history (

@@ -45,8 +45,6 @@ interface RedemptionRow {
 
 interface SettingsResponse {
   readonly claim_enabled?: boolean;
-  readonly claim_alert_enabled?: boolean;
-  readonly claim_alert_message?: string;
 }
 
 type ContactType = 'email' | 'epic_id' | 'warframe_ign';
@@ -98,7 +96,6 @@ export class RewardDetail implements OnInit {
   protected readonly isLoggedIn = signal(false);
   protected readonly balance = signal(0);
   protected readonly claimEnabled = signal(false);
-  protected readonly claimAlertMessage = signal('');
   protected readonly claimedIds = signal<ReadonlySet<number>>(new Set());
   protected readonly profileEmail = signal<string | null>(null);
   protected readonly profileEpic = signal<string | null>(null);
@@ -257,11 +254,6 @@ export class RewardDetail implements OnInit {
         this.http.get<SettingsResponse>(`${environment.apiUrl}/settings`),
       );
       this.claimEnabled.set(settings?.claim_enabled === true);
-      this.claimAlertMessage.set(
-        settings?.claim_alert_enabled && settings.claim_alert_message
-          ? settings.claim_alert_message
-          : '',
-      );
     } catch {
       this.claimEnabled.set(false);
     }
@@ -341,6 +333,12 @@ export class RewardDetail implements OnInit {
     if (!this.claimEnabled()) return 'ยังไม่เปิดให้รับ';
     if (this.alreadyClaimed(reward)) return 'แลกแล้ว';
     return 'แลกเลย';
+  }
+
+  protected claimAlert(reward: Reward): string {
+    const enabled =
+      reward.pre_claim_alert_enabled === 1 || reward.pre_claim_alert_enabled === true;
+    return enabled ? (reward.pre_claim_alert_message ?? '').trim() : '';
   }
 
   protected needsEmail(reward: Reward): boolean {

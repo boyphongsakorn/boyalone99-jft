@@ -255,6 +255,7 @@
                       <th scope="col">แสดง</th>
                       <th scope="col">แลกได้</th>
                       <th scope="col">ครั้งเดียว</th>
+                      <th scope="col">แจ้งเตือน</th>
                       <th scope="col" class="row-actions">จัดการ</th>
                     </tr>
                   </thead>
@@ -339,6 +340,17 @@
                           ></button>
                         </td>
                         <td>
+                          <button
+                            type="button"
+                            class="switch"
+                            role="switch"
+                            [attr.aria-checked]="!!row.pre_claim_alert_enabled"
+                            [attr.aria-label]="'แสดงแจ้งเตือนก่อนแลก ' + row.title"
+                            [disabled]="isBusy('reward:' + row.id + ':pre_claim_alert_enabled')"
+                            (click)="toggleReward(row, 'pre_claim_alert_enabled')"
+                          ></button>
+                        </td>
+                        <td>
                           <div class="row-actions">
                             <button type="button" class="btn btn-sm" (click)="startEdit(row)">แก้ไข</button>
                             <button
@@ -356,7 +368,7 @@
                       </tr>
                     } @empty {
                       <tr>
-                        <td colspan="8">
+                        <td colspan="9">
                           <p class="empty">
                             @if (rewardQuery()) {
                               ไม่พบรางวัลที่ตรงกับ “{{ rewardQuery() }}”
@@ -775,52 +787,6 @@
                   [attr.aria-busy]="savingSetting() === 'alert-message' ? 'true' : null"
                 >
                   {{ savingSetting() === 'alert-message' ? 'กำลังบันทึก…' : 'บันทึกประกาศ' }}
-                </button>
-              </div>
-            </section>
-
-            <section class="panel" aria-labelledby="claim-alert-setting-title">
-              <div class="panel-head">
-                <div>
-                  <h2 id="claim-alert-setting-title">กล่องแจ้งเตือนก่อนแลก</h2>
-                  <p class="panel-sub">ข้อความนี้แสดงเป็นกล่องแจ้งเตือนก่อนส่วนแลกรางวัลบนหน้าเว็บ</p>
-                </div>
-              </div>
-              <div class="toggle-row">
-                <span>
-                  <b>แสดงกล่องแจ้งเตือนก่อนแลก</b>
-                  <small>{{ claimAlertEnabled() ? 'ผู้ใช้เห็นกล่องแจ้งเตือนก่อนแลกรางวัล' : 'ซ่อนกล่องแจ้งเตือนก่อนแลก' }}</small>
-                </span>
-                <button
-                  type="button"
-                  class="switch"
-                  role="switch"
-                  [attr.aria-checked]="claimAlertEnabled()"
-                  aria-label="แสดงกล่องแจ้งเตือนก่อนแลกรางวัล"
-                  [disabled]="savingSetting() === 'claim-alert'"
-                  (click)="toggleClaimAlert()"
-                ></button>
-              </div>
-              <div class="field mt-12">
-                <label for="claim-alert-message">ข้อความแจ้งเตือนก่อนแลก</label>
-                <textarea
-                  id="claim-alert-message"
-                  rows="3"
-                  maxlength="500"
-                  [(ngModel)]="claimAlertMessage"
-                  placeholder="เช่น กรุณาเตรียมอีเมลหรือบัญชีเกมให้พร้อมก่อนแลกรางวัล"
-                ></textarea>
-                <p class="hint">{{ claimAlertMessage.length }} / 500 ตัวอักษร</p>
-              </div>
-              <div class="form-actions">
-                <button
-                  type="button"
-                  class="btn btn-primary"
-                  (click)="saveClaimAlert()"
-                  [disabled]="savingSetting() === 'claim-alert-message'"
-                  [attr.aria-busy]="savingSetting() === 'claim-alert-message' ? 'true' : null"
-                >
-                  {{ savingSetting() === 'claim-alert-message' ? 'กำลังบันทึก…' : 'บันทึกข้อความแจ้งเตือน' }}
                 </button>
               </div>
             </section>
@@ -1424,6 +1390,17 @@
         <option value="warframe_ign">Warframe IGN</option>
       </select>
     </div>
+    <div class="field is-wide">
+      <label for="reward-claim-alert">ข้อความแจ้งเตือนก่อนแลกรางวัลนี้</label>
+      <textarea
+        id="reward-claim-alert"
+        rows="2"
+        maxlength="500"
+        [(ngModel)]="form.pre_claim_alert_message"
+        placeholder="เช่น กรุณาเตรียมอีเมลให้พร้อมก่อนแลกรางวัล"
+      ></textarea>
+      <p class="hint">{{ (form.pre_claim_alert_message || '').length }} / 500 ตัวอักษร · แสดงก่อนปุ่มแลกเมื่อเปิดสวิตช์ด้านล่าง</p>
+    </div>
   </div>
 
   <div class="toggle-list">
@@ -1467,6 +1444,20 @@
         [attr.aria-checked]="!!form.one_per_user"
         aria-label="จำกัดหนึ่งครั้งต่อคน"
         (click)="toggleForm('one_per_user')"
+      ></button>
+    </div>
+    <div class="toggle-row">
+      <span>
+        <b>แสดงแจ้งเตือนก่อนแลกรางวัลนี้</b>
+        <small>{{ form.pre_claim_alert_enabled ? 'แสดงกล่องแจ้งเตือนก่อนปุ่มแลก' : 'ไม่แสดงแจ้งเตือน' }}</small>
+      </span>
+      <button
+        type="button"
+        class="switch"
+        role="switch"
+        [attr.aria-checked]="!!form.pre_claim_alert_enabled"
+        aria-label="แสดงแจ้งเตือนก่อนแลกรางวัลนี้"
+        (click)="toggleForm('pre_claim_alert_enabled')"
       ></button>
     </div>
   </div>

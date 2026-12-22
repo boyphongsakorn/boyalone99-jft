@@ -46,7 +46,6 @@ export class Rewards implements OnInit {
   protected readonly rewards = signal<readonly Reward[]>([]);
   protected readonly loading = signal(true);
   protected readonly claimEnabled = signal(false);
-  protected readonly claimAlertMessage = signal('');
   protected readonly searchQuery = signal('');
   protected readonly affordableOnly = signal(false);
   protected readonly profileEmail = signal<string | null>(null);
@@ -114,13 +113,7 @@ export class Rewards implements OnInit {
     // Fetch independently — one failing should not block the other.
     const [rewardsResult, settingsResult] = await Promise.allSettled([
       this.http.get<Reward[]>(`${environment.apiUrl}/rewards?${bust}`).toPromise(),
-      this.http
-        .get<{
-          claim_enabled?: boolean;
-          claim_alert_enabled?: boolean;
-          claim_alert_message?: string;
-        }>(`${environment.apiUrl}/settings?${bust}`)
-        .toPromise(),
+      this.http.get<{ claim_enabled: boolean }>(`${environment.apiUrl}/settings?${bust}`).toPromise(),
     ]);
 
     if (rewardsResult.status === 'fulfilled' && rewardsResult.value) {
@@ -136,13 +129,7 @@ export class Rewards implements OnInit {
     }
 
     if (settingsResult.status === 'fulfilled') {
-      const settings = settingsResult.value;
-      this.claimEnabled.set(settings?.claim_enabled === true);
-      this.claimAlertMessage.set(
-        settings?.claim_alert_enabled && settings.claim_alert_message
-          ? settings.claim_alert_message
-          : '',
-      );
+      this.claimEnabled.set(settingsResult.value?.claim_enabled === true);
     } else {
       console.error('Failed to fetch settings', settingsResult);
       this.claimEnabled.set(false);
@@ -199,6 +186,12 @@ export class Rewards implements OnInit {
     } catch (e) {
       console.error('Failed to fetch profile contact', e);
     }
+  }
+
+  protected claimAlert(reward: Reward): string {
+    const enabled =
+      reward.pre_claim_alert_enabled === 1 || reward.pre_claim_alert_enabled === true;
+    return enabled ? (reward.pre_claim_alert_message ?? '').trim() : '';
   }
 
   protected needsEmail(reward: Reward): boolean {
