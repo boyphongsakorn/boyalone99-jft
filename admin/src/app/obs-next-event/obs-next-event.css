@@ -67,63 +67,11 @@
   z-index: 1;
 }
 
-.brand {
-  align-items: center;
-  display: flex;
-  gap: 11px;
-}
-
-.brand-mark {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 4px;
-  height: 35px;
-  transform: skew(-18deg);
-  width: 43px;
-}
-
-.brand-mark i {
-  background: #c05d46;
+.brand-logo {
   display: block;
-  width: 10px;
-}
-
-.brand-mark i:nth-child(2) {
-  background: var(--gold);
-  height: 78%;
-  margin-top: auto;
-}
-
-.brand-mark i:nth-child(3) {
-  background: var(--teal);
-  height: 54%;
-  margin-top: auto;
-}
-
-.brand-copy {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.brand-copy strong {
-  font-family: var(--font-hand);
-  font-size: 1.6rem;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1;
-  transform: rotate(-2deg);
-  transform-origin: left center;
-}
-
-.brand-copy small {
-  color: var(--teal);
-  font-size: 0.6rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  line-height: 1;
-  margin-top: 5px;
-  text-transform: uppercase;
+  height: auto;
+  max-width: 100%;
+  width: 205px;
 }
 
 .brand-rule {
@@ -248,9 +196,7 @@
   align-items: center;
   color: var(--ink-soft);
   display: flex;
-  font-size: 0.88rem;
-  font-weight: 500;
-  gap: 8px;
+  gap: 7px;
   line-height: 1.35;
   margin: 9px 0 0;
   min-width: 0;
@@ -263,11 +209,32 @@
   width: 18px;
 }
 
-.schedule span {
+.schedule-date,
+.schedule-time,
+.schedule-sep {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.schedule-date {
+  flex: 0 0 auto;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.schedule-sep {
+  color: var(--muted);
+  flex: 0 0 auto;
+  font-size: 0.88rem;
+}
+
+.schedule-time {
+  color: var(--muted);
+  flex: 0 1 auto;
+  font-size: 0.72rem;
+  font-weight: 500;
 }
 
 .schedule.is-empty {

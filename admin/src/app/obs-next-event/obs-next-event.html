@@ -1,12 +1,13 @@
 <main class="obs-event" aria-labelledby="obs-event-title" [attr.aria-busy]="loading() ? 'true' : null">
   <header class="brand-panel">
-    <span class="brand">
-      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-      <span class="brand-copy">
-        <strong>BoyAlone99</strong>
-        <small>Community</small>
-      </span>
-    </span>
+    <img
+      class="brand-logo"
+      ngSrc="/boyalone99-logo.png"
+      width="772"
+      height="200"
+      priority
+      alt="BoyAlone99"
+    />
     <span class="brand-rule" aria-hidden="true"></span>
     <p class="brand-label">ตารางอีเวนต์</p>
     <p class="brand-sub">Next event window</p>
@@ -19,7 +20,7 @@
           {{ item.phase === 'active' ? 'กำลังจัดอยู่' : 'อีเวนต์ถัดไป' }}
         </span>
         <span class="status-note">
-          {{ item.phase === 'active' ? 'อีเวนต์กำลังทำงานอยู่' : 'เตรียมพบกันในสตรีม' }}
+          {{ item.phase === 'active' ? 'อีเวนต์กำลังทำงานอยู่' : 'เตรียมพบกันใน rewards.baln99.gg กับ' }}
         </span>
       </div>
       <h1 id="obs-event-title">{{ item.name }}</h1>
@@ -28,7 +29,9 @@
           <rect x="3.5" y="5.5" width="17" height="15" rx="3" />
           <path d="M8 3.5v4M16 3.5v4M3.5 10h17" stroke-linecap="round" />
         </svg>
-        <span>{{ schedule() }}</span>
+        <span class="schedule-date">{{ scheduleDate() }}</span>
+        <span class="schedule-sep" aria-hidden="true">·</span>
+        <span class="schedule-time">{{ scheduleTime() }}</span>
       </p>
     } @else if (loading()) {
       <div class="status-row">

@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { NgOptimizedImage } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
@@ -41,6 +42,7 @@ const TIME_FORMAT = new Intl.DateTimeFormat('th-TH', {
 
 @Component({
   selector: 'app-obs-next-event',
+  imports: [NgOptimizedImage],
   templateUrl: './obs-next-event.html',
   styleUrl: './obs-next-event.css',
   host: {
@@ -95,16 +97,20 @@ export class ObsNextEvent implements OnInit, OnDestroy {
     };
   });
 
-  protected readonly schedule = computed(() => {
+  protected readonly scheduleDate = computed(() => {
     const item = this.selected();
     if (!item) return '';
     const startDay = DATE_FORMAT.format(new Date(item.startMs));
     const endDay = DATE_FORMAT.format(new Date(item.endMs));
+    return startDay === endDay ? startDay : `${startDay} – ${endDay}`;
+  });
+
+  protected readonly scheduleTime = computed(() => {
+    const item = this.selected();
+    if (!item) return '';
     const startTime = TIME_FORMAT.format(new Date(item.startMs));
     const endTime = TIME_FORMAT.format(new Date(item.endMs));
-    return startDay === endDay
-      ? `${startDay} · ${startTime} – ${endTime} น.`
-      : `${startDay} ${startTime} น. – ${endDay} ${endTime} น.`;
+    return `${startTime} – ${endTime} น.`;
   });
 
   protected readonly countdownLabel = computed(() =>
