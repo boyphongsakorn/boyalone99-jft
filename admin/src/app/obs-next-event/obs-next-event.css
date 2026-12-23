@@ -281,7 +281,7 @@
   align-items: center;
   display: flex;
   font-family: var(--font-hand);
-  font-size: 2.5rem;
+  font-size: 2rem;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   gap: 10px;
@@ -293,7 +293,7 @@
 
 .countdown-value.is-empty {
   color: var(--line);
-  font-size: 2.3rem;
+  font-size: 1.85rem;
 }
 
 .cd-days {
@@ -302,11 +302,11 @@
   color: var(--ok);
   flex: 0 0 auto;
   font-family: var(--font-ui);
-  font-size: 0.82rem;
+  font-size: inherit;
   font-weight: 700;
   letter-spacing: 0;
-  line-height: 1.2;
-  padding: 4px 9px;
+  line-height: 1.1;
+  padding: 2px 9px;
 }
 
 .countdown-target {
