@@ -50,4 +50,29 @@ describe('Admin streamer mode', () => {
     expect(admin.hasDiscount({ cost: 200, discount_cost: null })).toBe(false);
     expect(admin.hasDiscount({ cost: 200 })).toBe(false);
   });
+
+  it('derives the discount price from percent and recalculates on cost changes', async () => {
+    const admin = await createAdmin();
+    admin.onCostChange(200);
+    admin.onDiscountPercentChange(15);
+    expect(admin.form.discount_cost).toBe(170);
+    expect(admin.form.discount_percent).toBe(15);
+
+    admin.onCostChange(250);
+    expect(admin.form.discount_cost).toBe(213);
+
+    admin.onDiscountCostChange(199);
+    expect(admin.form.discount_cost).toBe(199);
+    expect(admin.form.discount_percent).toBeNull();
+  });
+
+  it('clears the derived discount price when the percent is cleared', async () => {
+    const admin = await createAdmin();
+    admin.onCostChange(200);
+    admin.onDiscountPercentChange(20);
+    expect(admin.form.discount_cost).toBe(160);
+    admin.onDiscountPercentChange(null);
+    expect(admin.form.discount_percent).toBeNull();
+    expect(admin.form.discount_cost).toBeNull();
+  });
 });

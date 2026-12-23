@@ -329,7 +329,12 @@
                         <td class="num">
                           @if (hasDiscount(row)) {
                             <b class="amount is-neg">{{ formatNumber(row.discount_cost) }}</b>
-                            <s class="sub">{{ formatNumber(row.cost) }}</s>
+                            <span class="sub">
+                              <s>{{ formatNumber(row.cost) }}</s>
+                              @if (discountPercent(row); as percent) {
+                                · -{{ percent }}%
+                              }
+                            </span>
                           } @else {
                             {{ formatNumber(row.cost) }}
                           }
@@ -1390,7 +1395,30 @@
     </div>
     <div class="field">
       <label for="reward-cost">ราคาเต็ม (AC)</label>
-      <input id="reward-cost" type="number" inputmode="numeric" min="0" step="1" [(ngModel)]="form.cost" />
+      <input
+        id="reward-cost"
+        type="number"
+        inputmode="numeric"
+        min="0"
+        step="1"
+        [ngModel]="form.cost"
+        (ngModelChange)="onCostChange($event)"
+      />
+    </div>
+    <div class="field">
+      <label for="reward-discount-percent">ลดราคา (%)</label>
+      <input
+        id="reward-discount-percent"
+        type="number"
+        inputmode="numeric"
+        min="1"
+        max="100"
+        step="1"
+        placeholder="เช่น 20"
+        [ngModel]="form.discount_percent"
+        (ngModelChange)="onDiscountPercentChange($event)"
+      />
+      <p class="hint">กรอกเปอร์เซ็นต์เพื่อคำนวณราคาลดจากราคาเต็มอัตโนมัติ · เว้นว่างถ้าไม่ใช้</p>
     </div>
     <div class="field">
       <label for="reward-discount-cost">ราคาลด (AC)</label>
@@ -1401,9 +1429,10 @@
         min="0"
         step="1"
         placeholder="เว้นว่างถ้าไม่ลด"
-        [(ngModel)]="form.discount_cost"
+        [ngModel]="form.discount_cost"
+        (ngModelChange)="onDiscountCostChange($event)"
       />
-      <p class="hint">ต้องน้อยกว่าราคาเต็ม · เว้นว่างเมื่อไม่ลดราคา</p>
+      <p class="hint">ต้องน้อยกว่าราคาเต็ม · แก้ช่องนี้จะล้างส่วนลด % · เว้นทั้งสองช่องเมื่อไม่ลด</p>
     </div>
     <div class="field">
       <label for="reward-stock">สต็อก</label>

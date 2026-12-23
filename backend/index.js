@@ -52,21 +52,46 @@ function buildAvatarUrl(userId, storedAvatar) {
   return `https://cdn.discordapp.com/avatars/${userId}/${storedAvatar}.png`;
 }
 
-// Promo price is optional; valid only as a non-negative integer below full cost.
-function normalizeDiscountCost(value, cost) {
-  if (value === undefined || value === null || value === '') return { value: null };
-  const parsed = Number(value);
+// Promo pricing is optional. A percent (1-100) wins and derives discount_cost;
+// otherwise discount_cost must be a non-negative integer below full cost.
+function normalizeDiscountPricing(cost, discountCostValue, discountPercentValue) {
   const fullCost = Number(cost);
-  if (!Number.isInteger(parsed) || parsed < 0) {
-    return { error: 'discount_cost must be a non-negative integer' };
-  }
   if (!Number.isInteger(fullCost) || fullCost < 0) {
     return { error: 'cost must be a non-negative integer' };
+  }
+  const hasPercent =
+    discountPercentValue !== undefined &&
+    discountPercentValue !== null &&
+    String(discountPercentValue).trim() !== '';
+  if (hasPercent) {
+    const percent = Number(discountPercentValue);
+    if (!Number.isInteger(percent) || percent < 1 || percent > 100) {
+      return { error: 'discount_percent must be an integer between 1 and 100' };
+    }
+    if (fullCost <= 0) {
+      return { error: 'discount_percent requires cost greater than 0' };
+    }
+    const discounted = Math.max(0, Math.round((fullCost * (100 - percent)) / 100));
+    if (discounted >= fullCost) {
+      return { error: 'discount_percent must produce a price below cost' };
+    }
+    return { discount_cost: discounted, discount_percent: percent };
+  }
+  if (
+    discountCostValue === undefined ||
+    discountCostValue === null ||
+    String(discountCostValue).trim() === ''
+  ) {
+    return { discount_cost: null, discount_percent: null };
+  }
+  const parsed = Number(discountCostValue);
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    return { error: 'discount_cost must be a non-negative integer' };
   }
   if (parsed >= fullCost) {
     return { error: 'discount_cost must be less than cost' };
   }
-  return { value: parsed };
+  return { discount_cost: parsed, discount_percent: null };
 }
 
 function effectiveRewardCost(reward) {
@@ -91,6 +116,7 @@ function effectiveRewardCost(reward) {
     };
     await backfill("ALTER TABLE rewards ADD COLUMN contact_type VARCHAR(50) NULL");
     await backfill("ALTER TABLE rewards ADD COLUMN discount_cost INT NULL");
+    await backfill("ALTER TABLE rewards ADD COLUMN discount_percent INT NULL");
     await backfill("ALTER TABLE rewards ADD COLUMN claimable TINYINT(1) NOT NULL DEFAULT 1");
     await backfill("ALTER TABLE rewards ADD COLUMN one_per_user TINYINT(1) NOT NULL DEFAULT 0");
     await backfill("ALTER TABLE rewards ADD COLUMN sort_order INT NOT NULL DEFAULT 0");
@@ -501,12 +527,12 @@ app.post('/admin/rewards', checkAdminAuth, async (req, res) => {
     if (!title || cost === undefined) return res.status(400).json({ error: 'title and cost required' });
     const fullCost = Number(cost);
     if (!Number.isInteger(fullCost) || fullCost < 0) return res.status(400).json({ error: 'cost must be a non-negative integer' });
-    const discount = normalizeDiscountCost(req.body.discount_cost, fullCost);
+    const discount = normalizeDiscountPricing(fullCost, req.body.discount_cost, req.body.discount_percent);
     if (discount.error) return res.status(400).json({ error: discount.error });
     const [maxRow] = await pool.query('SELECT COALESCE(MAX(sort_order), -1) + 1 AS nextOrder FROM rewards');
     const [result] = await pool.query(
-      'INSERT INTO rewards (title, description, cost, discount_cost, accent, icon, stock, enabled, claimable, one_per_user, sort_order, contact_type, pre_claim_alert_enabled, pre_claim_alert_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [title, description || '', fullCost, discount.value, accent || 'peach', icon || '✦', Number(stock) || 0, enabled === false || enabled === 0 || enabled === '0' ? 0 : 1, claimable === false || claimable === 0 || claimable === '0' ? 0 : 1, one_per_user === false || one_per_user === 0 || one_per_user === '0' ? 0 : 1, Number(maxRow[0]?.nextOrder ?? 0), contact_type || null, pre_claim_alert_enabled === true || pre_claim_alert_enabled === 1 || pre_claim_alert_enabled === '1' ? 1 : 0, pre_claim_alert_message || null]
+      'INSERT INTO rewards (title, description, cost, discount_cost, discount_percent, accent, icon, stock, enabled, claimable, one_per_user, sort_order, contact_type, pre_claim_alert_enabled, pre_claim_alert_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [title, description || '', fullCost, discount.discount_cost, discount.discount_percent, accent || 'peach', icon || '✦', Number(stock) || 0, enabled === false || enabled === 0 || enabled === '0' ? 0 : 1, claimable === false || claimable === 0 || claimable === '0' ? 0 : 1, one_per_user === false || one_per_user === 0 || one_per_user === '0' ? 0 : 1, Number(maxRow[0]?.nextOrder ?? 0), contact_type || null, pre_claim_alert_enabled === true || pre_claim_alert_enabled === 1 || pre_claim_alert_enabled === '1' ? 1 : 0, pre_claim_alert_message || null]
     );
     const [rows] = await pool.query('SELECT *, (enabled <> 0) AS enabled, (claimable <> 0) AS claimable, (one_per_user <> 0) AS one_per_user FROM rewards WHERE id = ?', [result.insertId]);
     res.status(201).json(rows[0]);
@@ -556,11 +582,11 @@ app.put('/admin/rewards/:id', checkAdminAuth, async (req, res) => {
     const { title, description, cost, accent, icon, stock, enabled, claimable, one_per_user, contact_type, pre_claim_alert_enabled, pre_claim_alert_message } = req.body;
     const fullCost = Number(cost);
     if (!Number.isInteger(fullCost) || fullCost < 0) return res.status(400).json({ error: 'cost must be a non-negative integer' });
-    const discount = normalizeDiscountCost(req.body.discount_cost, fullCost);
+    const discount = normalizeDiscountPricing(fullCost, req.body.discount_cost, req.body.discount_percent);
     if (discount.error) return res.status(400).json({ error: discount.error });
     await pool.query(
-      'UPDATE rewards SET title = ?, description = ?, cost = ?, discount_cost = ?, accent = ?, icon = ?, stock = ?, enabled = ?, claimable = ?, one_per_user = ?, contact_type = ?, pre_claim_alert_enabled = ?, pre_claim_alert_message = ? WHERE id = ?',
-      [title, description || '', fullCost, discount.value, accent || 'peach', icon || '✦', Number(stock) || 0, enabled === false || enabled === 0 || enabled === '0' ? 0 : 1, claimable === false || claimable === 0 || claimable === '0' ? 0 : 1, one_per_user === false || one_per_user === 0 || one_per_user === '0' ? 0 : 1, contact_type || null, pre_claim_alert_enabled === true || pre_claim_alert_enabled === 1 || pre_claim_alert_enabled === '1' ? 1 : 0, pre_claim_alert_message || null, id]
+      'UPDATE rewards SET title = ?, description = ?, cost = ?, discount_cost = ?, discount_percent = ?, accent = ?, icon = ?, stock = ?, enabled = ?, claimable = ?, one_per_user = ?, contact_type = ?, pre_claim_alert_enabled = ?, pre_claim_alert_message = ? WHERE id = ?',
+      [title, description || '', fullCost, discount.discount_cost, discount.discount_percent, accent || 'peach', icon || '✦', Number(stock) || 0, enabled === false || enabled === 0 || enabled === '0' ? 0 : 1, claimable === false || claimable === 0 || claimable === '0' ? 0 : 1, one_per_user === false || one_per_user === 0 || one_per_user === '0' ? 0 : 1, contact_type || null, pre_claim_alert_enabled === true || pre_claim_alert_enabled === 1 || pre_claim_alert_enabled === '1' ? 1 : 0, pre_claim_alert_message || null, id]
     );
     const [rows] = await pool.query('SELECT *, (enabled <> 0) AS enabled, (claimable <> 0) AS claimable, (one_per_user <> 0) AS one_per_user FROM rewards WHERE id = ?', [id]);
     if (rows.length === 0) return res.status(404).json({ error: 'Reward not found' });

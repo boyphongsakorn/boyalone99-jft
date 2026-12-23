@@ -18,6 +18,7 @@ interface AdminReward {
   description: string;
   cost: number;
   discount_cost?: number | null;
+  discount_percent?: number | null;
   accent: RewardAccent;
   icon: string;
   stock: number;
@@ -612,8 +613,35 @@ export class Admin implements OnInit {
       return;
     }
     const rawDiscount = this.form.discount_cost;
+    const rawPercent = this.form.discount_percent;
     let discountCost: number | null = null;
-    if (rawDiscount !== null && rawDiscount !== undefined && String(rawDiscount).trim() !== '') {
+    let discountPercent: number | null = null;
+    if (
+      rawPercent !== null &&
+      rawPercent !== undefined &&
+      String(rawPercent).trim() !== ''
+    ) {
+      const parsed = Number(rawPercent);
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 100) {
+        this.notify('เปอร์เซ็นต์ลดต้องเป็นจำนวนเต็ม 1–100', 'error');
+        return;
+      }
+      if (cost <= 0) {
+        this.notify('ต้องมีราคาเต็มมากกว่า 0 เพื่อใช้ส่วนลดเปอร์เซ็นต์', 'error');
+        return;
+      }
+      const computed = Math.max(0, Math.round((cost * (100 - parsed)) / 100));
+      if (computed >= cost) {
+        this.notify('เปอร์เซ็นต์ลดน้อยเกินไปสำหรับราคานี้', 'error');
+        return;
+      }
+      discountPercent = parsed;
+      discountCost = computed;
+    } else if (
+      rawDiscount !== null &&
+      rawDiscount !== undefined &&
+      String(rawDiscount).trim() !== ''
+    ) {
       const parsed = Number(rawDiscount);
       if (!Number.isInteger(parsed) || parsed < 0) {
         this.notify('ราคาลดต้องเป็นจำนวนเต็มตั้งแต่ 0 ขึ้นไป', 'error');
@@ -631,6 +659,7 @@ export class Admin implements OnInit {
       title,
       cost,
       discount_cost: discountCost,
+      discount_percent: discountPercent,
       pre_claim_alert_message: (this.form.pre_claim_alert_message ?? '').trim(),
     };
     try {
@@ -1548,6 +1577,45 @@ export class Admin implements OnInit {
     return Number.isInteger(parsed) && parsed >= 0 && parsed < fullCost;
   }
 
+  protected discountPercent(reward: AdminReward): number | null {
+    const raw = reward.discount_percent;
+    if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+    const parsed = Number(raw);
+    return Number.isInteger(parsed) && parsed >= 1 && parsed <= 100 ? parsed : null;
+  }
+
+  protected onCostChange(value: number | null): void {
+    this.form.cost = value as number;
+    this.syncPercentDiscount();
+  }
+
+  protected onDiscountPercentChange(value: number | null): void {
+    this.form.discount_percent = value;
+    if (value === null || value === undefined || String(value).trim() === '') {
+      this.form.discount_cost = null;
+      return;
+    }
+    this.syncPercentDiscount();
+  }
+
+  protected onDiscountCostChange(value: number | null): void {
+    this.form.discount_cost = value;
+    if (value !== null && value !== undefined && String(value).trim() !== '') {
+      this.form.discount_percent = null;
+    }
+  }
+
+  private syncPercentDiscount(): void {
+    const raw = this.form.discount_percent;
+    if (raw === null || raw === undefined || String(raw).trim() === '') return;
+    const percent = Number(raw);
+    const cost = Number(this.form.cost);
+    if (!Number.isInteger(percent) || percent < 1 || percent > 100 || !Number.isFinite(cost) || cost <= 0) {
+      return;
+    }
+    this.form.discount_cost = Math.max(0, Math.round((cost * (100 - percent)) / 100));
+  }
+
   /** Delivery detail the reward asked for, or '' when the user left it empty. */
   protected deliveryValue(row: RedemptionRow): string {
     switch (row.contact_type) {
@@ -1623,6 +1691,7 @@ export class Admin implements OnInit {
       description: '',
       cost: 100,
       discount_cost: null,
+      discount_percent: null,
       accent: 'peach',
       icon: '✦',
       stock: 10,

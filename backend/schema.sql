@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS rewards (
     description TEXT,
     cost INT NOT NULL,
     discount_cost INT NULL,
+    discount_percent INT NULL,
     accent VARCHAR(50),
     icon VARCHAR(10),
     stock INT DEFAULT 0,
@@ -41,6 +42,7 @@ CREATE TABLE IF NOT EXISTS rewards (
 );
 ALTER TABLE rewards ADD COLUMN IF NOT EXISTS enabled TINYINT(1) NOT NULL DEFAULT 1;
 ALTER TABLE rewards ADD COLUMN IF NOT EXISTS discount_cost INT NULL;
+ALTER TABLE rewards ADD COLUMN IF NOT EXISTS discount_percent INT NULL;
 ALTER TABLE rewards ADD COLUMN IF NOT EXISTS contact_type VARCHAR(50) NULL;
 ALTER TABLE rewards ADD COLUMN IF NOT EXISTS claimable TINYINT(1) NOT NULL DEFAULT 1;
 ALTER TABLE rewards ADD COLUMN IF NOT EXISTS one_per_user TINYINT(1) NOT NULL DEFAULT 0;
