@@ -19,7 +19,7 @@ import { Reward } from '../reward-detail/reward-data';
 import { SiteHeader } from '../site-header/site-header';
 import { ClaimAlert } from '../claim-alert/claim-alert';
 
-type ContactType = 'email' | 'epic_id' | 'warframe_ign';
+type ContactType = 'email' | 'epic_id' | 'warframe_ign' | 'slap_em_up_uid';
 type ClaimState = 'ready' | 'login' | 'short' | 'claimed' | 'soldout' | 'closed';
 
 @Component({
@@ -28,7 +28,7 @@ type ClaimState = 'ready' | 'login' | 'short' | 'claimed' | 'soldout' | 'closed'
   styleUrl: './rewards.css',
   templateUrl: './rewards.html',
   host: {
-    '(document:keydown.escape)': 'closeContactPrompt()',
+    '(document:keydown.escape)': 'onEscape()',
   },
 })
 export class Rewards implements OnInit {
@@ -51,8 +51,10 @@ export class Rewards implements OnInit {
   protected readonly profileEmail = signal<string | null>(null);
   protected readonly profileEpic = signal<string | null>(null);
   protected readonly profileWarframe = signal<string | null>(null);
+  protected readonly profileSlapEmUpUid = signal<string | null>(null);
   protected readonly claimedIds = signal<ReadonlySet<number>>(new Set());
   protected readonly contactPrompt = signal<{ rewardTitle: string; type: ContactType } | null>(null);
+  protected readonly claimConfirm = signal<{ reward: Reward; message: string } | null>(null);
 
   protected readonly filteredRewards = computed(() => {
     const query = this.searchQuery().toLowerCase().trim();
@@ -91,7 +93,8 @@ export class Rewards implements OnInit {
     effect((onCleanup) => {
       if (!this.isBrowser) return;
       const prompt = this.contactPrompt();
-      this.document.body.style.overflow = prompt ? 'hidden' : '';
+      const confirm = this.claimConfirm();
+      this.document.body.style.overflow = prompt || confirm ? 'hidden' : '';
       if (prompt) {
         window.setTimeout(() => this.modalClose()?.nativeElement.focus(), 0);
       }
@@ -178,11 +181,13 @@ export class Rewards implements OnInit {
           email?: string | null;
           epic_username?: string | null;
           warframe_ign?: string | null;
+          slap_em_up_uid?: string | null;
         }>(`${environment.apiUrl}/users/${encodeURIComponent(parsed.id)}`)
         .toPromise();
       this.profileEmail.set(profile?.email || null);
       this.profileEpic.set(profile?.epic_username || null);
       this.profileWarframe.set(profile?.warframe_ign || null);
+      this.profileSlapEmUpUid.set(profile?.slap_em_up_uid || null);
     } catch (e) {
       console.error('Failed to fetch profile contact', e);
     }
@@ -206,6 +211,10 @@ export class Rewards implements OnInit {
     return reward.contact_type === 'warframe_ign';
   }
 
+  protected needsSlapEmUp(reward: Reward): boolean {
+    return reward.contact_type === 'slap_em_up_uid';
+  }
+
   protected missingEmail(reward: Reward): boolean {
     return this.needsEmail(reward) && this.isLoggedIn() && !this.profileEmail();
   }
@@ -216,6 +225,10 @@ export class Rewards implements OnInit {
 
   protected missingWarframe(reward: Reward): boolean {
     return this.needsWarframe(reward) && this.isLoggedIn() && !this.profileWarframe();
+  }
+
+  protected missingSlapEmUp(reward: Reward): boolean {
+    return this.needsSlapEmUp(reward) && this.isLoggedIn() && !this.profileSlapEmUpUid();
   }
 
   async fetchBalance() {
@@ -276,13 +289,15 @@ export class Rewards implements OnInit {
   protected contactTag(type: ContactType): string {
     if (type === 'email') return 'อีเมล';
     if (type === 'epic_id') return 'Epic ID';
-    return 'Warframe IGN';
+    if (type === 'warframe_ign') return 'Warframe IGN';
+    return "Slap 'em UP! UID";
   }
 
   protected contactLabel(type: ContactType): string {
     if (type === 'email') return 'Email';
     if (type === 'epic_id') return 'Epic Games ID';
-    return 'Warframe IGN';
+    if (type === 'warframe_ign') return 'Warframe IGN';
+    return "Slap 'em UP! UID";
   }
 
   protected contactAdvice(type: ContactType): string {
@@ -292,7 +307,10 @@ export class Rewards implements OnInit {
     if (type === 'epic_id') {
       return 'รางวัลนี้จะส่งผ่าน Epic Games — กรุณาเพิ่ม Epic ID และแอด BoyAlone99 เป็นเพื่อนล่วงหน้า 3 วัน';
     }
-    return 'รางวัลนี้จะส่งผ่านในเกม Warframe — กรุณาเพิ่มชื่อในเกม (IGN) ในโปรไฟล์ก่อนแลกรับ';
+    if (type === 'warframe_ign') {
+      return 'รางวัลนี้จะส่งผ่านในเกม Warframe — กรุณาเพิ่มชื่อในเกม (IGN) ในโปรไฟล์ก่อนแลกรับ';
+    }
+    return "รางวัลนี้จะส่งผ่าน Slap 'em UP! — กรุณาเพิ่ม Slap 'em UP! UID ในโปรไฟล์ก่อนแลกรับ";
   }
 
   protected toggleAffordable(): void {
@@ -317,7 +335,40 @@ export class Rewards implements OnInit {
       this.router.navigateByUrl('/login');
       return;
     }
+    const alertMessage = this.claimAlert(reward);
+    if (alertMessage) {
+      this.openClaimConfirm(reward, alertMessage);
+      return;
+    }
     await this.redeem(reward);
+  }
+
+  private openClaimConfirm(reward: Reward, message: string): void {
+    if (this.isBrowser) {
+      this.lastFocused = this.document.activeElement as HTMLElement | null;
+    }
+    this.claimConfirm.set({ reward, message });
+  }
+
+  protected confirmClaim(): void {
+    const pending = this.claimConfirm();
+    if (!pending) return;
+    this.claimConfirm.set(null);
+    void this.redeem(pending.reward);
+  }
+
+  protected cancelClaim(): void {
+    if (!this.claimConfirm()) return;
+    this.claimConfirm.set(null);
+    this.lastFocused?.focus();
+  }
+
+  protected onEscape(): void {
+    if (this.claimConfirm()) {
+      this.cancelClaim();
+      return;
+    }
+    this.closeContactPrompt();
   }
 
   protected async redeem(reward: Reward): Promise<void> {
@@ -361,11 +412,13 @@ export class Rewards implements OnInit {
             email?: string | null;
             epic_username?: string | null;
             warframe_ign?: string | null;
+            slap_em_up_uid?: string | null;
           }>(`${environment.apiUrl}/users/${encodeURIComponent(String(user.id))}`)
           .toPromise();
         this.profileEmail.set(profile?.email || null);
         this.profileEpic.set(profile?.epic_username || null);
         this.profileWarframe.set(profile?.warframe_ign || null);
+        this.profileSlapEmUpUid.set(profile?.slap_em_up_uid || null);
         if (reward.contact_type === 'email' && !profile?.email) {
           this.openContactPrompt(reward.title, 'email');
           return;
@@ -376,6 +429,10 @@ export class Rewards implements OnInit {
         }
         if (reward.contact_type === 'warframe_ign' && !profile?.warframe_ign) {
           this.openContactPrompt(reward.title, 'warframe_ign');
+          return;
+        }
+        if (reward.contact_type === 'slap_em_up_uid' && !profile?.slap_em_up_uid) {
+          this.openContactPrompt(reward.title, 'slap_em_up_uid');
           return;
         }
       } catch (e) {

@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
     alone_coin INT DEFAULT 0,
     epic_username VARCHAR(255) NULL,
     warframe_ign VARCHAR(255) NULL,
+    slap_em_up_uid VARCHAR(255) NULL,
     twitch_id VARCHAR(255) NULL,
     twitch_username VARCHAR(255) NULL,
     google_sub VARCHAR(255) NULL,

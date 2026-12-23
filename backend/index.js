@@ -57,6 +57,7 @@ function buildAvatarUrl(userId, storedAvatar) {
     await backfill("ALTER TABLE rewards ADD COLUMN pre_claim_alert_enabled TINYINT(1) NOT NULL DEFAULT 0");
     await backfill("ALTER TABLE rewards ADD COLUMN pre_claim_alert_message TEXT NULL");
     await backfill("ALTER TABLE users ADD COLUMN warframe_ign VARCHAR(255) NULL");
+    await backfill("ALTER TABLE users ADD COLUMN slap_em_up_uid VARCHAR(255) NULL");
     await backfill("ALTER TABLE users ADD COLUMN disabled TINYINT(1) NOT NULL DEFAULT 0");
     await backfill("ALTER TABLE users ADD COLUMN google_sub VARCHAR(255) NULL");
     await backfill("ALTER TABLE users ADD COLUMN google_email VARCHAR(255) NULL");
@@ -532,7 +533,7 @@ app.put('/admin/redemptions/:id/status', checkAdminAuth, async (req, res) => {
 app.get('/admin/redemptions', checkAdminAuth, async (req, res) => {
   try {
     const [rows] = await pool.query(
-      `SELECT h.id, h.reward_id, h.redeemed_at, u.username, u.id AS user_id, u.email, u.epic_username, u.warframe_ign, r.title AS reward_title, r.cost AS reward_cost, r.contact_type
+      `SELECT h.id, h.reward_id, h.redeemed_at, u.username, u.id AS user_id, u.email, u.epic_username, u.warframe_ign, u.slap_em_up_uid, r.title AS reward_title, r.cost AS reward_cost, r.contact_type
        FROM redemption_history h
        LEFT JOIN users u ON u.id = h.user_id
        LEFT JOIN rewards r ON r.id = h.reward_id
@@ -790,13 +791,13 @@ app.get('/users/:id/redemptions', async (req, res) => {
   }
 });
 
-// Get user profile (email + epic username + warframe IGN from DB)
+// Get user profile (contact details from DB)
 // GET /users/:id
 app.get('/users/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const [rows] = await pool.query(
-      'SELECT id, username, email, avatar, alone_coin, epic_username, warframe_ign, twitch_id, twitch_username, google_sub, google_email FROM users WHERE id = ?',
+      'SELECT id, username, email, avatar, alone_coin, epic_username, warframe_ign, slap_em_up_uid, twitch_id, twitch_username, google_sub, google_email FROM users WHERE id = ?',
       [id]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
@@ -807,20 +808,21 @@ app.get('/users/:id', async (req, res) => {
   }
 });
 
-// Update user profile (email + epic username + warframe IGN saved to DB)
-// PUT /users/:id { email, epic_username, warframe_ign }
+// Update user profile (contact details saved to DB)
+// PUT /users/:id { email, epic_username, warframe_ign, slap_em_up_uid }
 app.put('/users/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const { email, epic_username, warframe_ign } = req.body;
-    await pool.query('UPDATE users SET email = ?, epic_username = ?, warframe_ign = ? WHERE id = ?', [
+    const { email, epic_username, warframe_ign, slap_em_up_uid } = req.body;
+    await pool.query('UPDATE users SET email = ?, epic_username = ?, warframe_ign = ?, slap_em_up_uid = ? WHERE id = ?', [
       email || null,
       epic_username || null,
       warframe_ign || null,
+      slap_em_up_uid || null,
       id,
     ]);
     const [rows] = await pool.query(
-      'SELECT id, username, email, avatar, alone_coin, epic_username, warframe_ign, twitch_id, twitch_username, google_sub, google_email FROM users WHERE id = ?',
+      'SELECT id, username, email, avatar, alone_coin, epic_username, warframe_ign, slap_em_up_uid, twitch_id, twitch_username, google_sub, google_email FROM users WHERE id = ?',
       [id]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'User not found' });

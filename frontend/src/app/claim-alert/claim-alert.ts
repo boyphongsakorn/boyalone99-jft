@@ -1,50 +1,63 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, ElementRef, effect, input, output, viewChild } from '@angular/core';
 
 @Component({
   selector: 'app-claim-alert',
   template: `
-    @if (text()) {
-      <aside class="claim-alert" role="status">
-        <span class="claim-alert-mark" aria-hidden="true">!</span>
-        <p>{{ text() }}</p>
-      </aside>
+    @if (message()) {
+      <div class="app-dialog-backdrop" (click)="cancelled.emit()">
+        <div
+          class="app-dialog-card claim-confirm"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="claim-confirm-title"
+          aria-describedby="claim-confirm-message"
+          (click)="$event.stopPropagation()"
+        >
+          <button
+            type="button"
+            class="app-dialog-close"
+            (click)="cancelled.emit()"
+            aria-label="ปิดหน้าต่าง"
+          >✕</button>
+          <span class="app-dialog-icon" aria-hidden="true">!</span>
+          <h2 id="claim-confirm-title">ตรวจสอบก่อนยืนยันการแลก</h2>
+          @if (rewardTitle()) {
+            <p class="app-dialog-reward">{{ rewardTitle() }}</p>
+          }
+          <p class="app-dialog-copy" id="claim-confirm-message">{{ text() }}</p>
+          <div class="app-dialog-actions">
+            <button
+              #confirmBtn
+              type="button"
+              class="app-dialog-btn app-dialog-btn-primary"
+              (click)="confirmed.emit()"
+            >
+              ยืนยันการแลก
+            </button>
+            <button type="button" class="app-dialog-btn" (click)="cancelled.emit()">ยกเลิก</button>
+          </div>
+        </div>
+      </div>
     }
   `,
   styles: `
-    :host { display: block; }
-    .claim-alert {
-      align-items: flex-start;
-      background: #fff6d9;
-      border: 1px solid #c9a23c;
-      border-left: 4px solid var(--gold);
-      border-radius: var(--radius-sm);
-      box-shadow: var(--shadow-card);
-      color: #5c4a12;
-      display: flex;
-      font-size: 0.85rem;
-      gap: 10px;
-      line-height: 1.55;
-      margin: 16px 0;
-      padding: 11px 14px;
-    }
-    .claim-alert p { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
-    .claim-alert-mark {
-      align-items: center;
-      background: var(--gold);
-      border-radius: 50%;
-      color: #fff;
-      display: inline-flex;
-      flex: 0 0 20px;
-      font-size: 0.74rem;
-      font-weight: 700;
-      height: 20px;
-      justify-content: center;
-      margin-top: 1px;
-      width: 20px;
-    }
+    .claim-confirm .app-dialog-copy { text-align: left; white-space: pre-line; }
   `,
 })
 export class ClaimAlert {
   readonly message = input('');
-  protected readonly text = computed(() => this.message().trim());
+  readonly rewardTitle = input('');
+  readonly confirmed = output<void>();
+  readonly cancelled = output<void>();
+
+  private readonly confirmBtn = viewChild<ElementRef<HTMLButtonElement>>('confirmBtn');
+
+  constructor() {
+    effect(() => {
+      if (!this.message() || typeof window === 'undefined') return;
+      window.setTimeout(() => this.confirmBtn()?.nativeElement.focus(), 0);
+    });
+  }
+
+  protected readonly text = () => this.message().trim();
 }

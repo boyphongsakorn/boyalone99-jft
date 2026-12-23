@@ -15,7 +15,7 @@ export interface Reward {
   readonly enabled?: number | boolean;
   readonly claimable?: number | boolean;
   readonly one_per_user?: number | boolean;
-  readonly contact_type?: 'email' | 'epic_id' | 'warframe_ign' | null;
+  readonly contact_type?: 'email' | 'epic_id' | 'warframe_ign' | 'slap_em_up_uid' | null;
   readonly pre_claim_alert_enabled?: number | boolean;
   readonly pre_claim_alert_message?: string | null;
 }

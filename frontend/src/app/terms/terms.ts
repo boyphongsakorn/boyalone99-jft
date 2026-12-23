@@ -36,7 +36,7 @@ import { RouterLink } from '@angular/router';
 
           <div class="term-item">
             <h3>3. ข้อมูลส่วนบุคคล</h3>
-            <p>ข้อมูลที่ผู้ใช้ระบุ เช่น Email หรือ Epic Games ID จะถูกนำมาใช้เพื่อวัตถุประสงค์ในการจัดส่งของรางวัลเท่านั้น</p>
+            <p>ข้อมูลที่ผู้ใช้ระบุ เช่น Email, Epic Games ID, Warframe IGN หรือ Slap 'em UP! UID จะถูกนำมาใช้เพื่อวัตถุประสงค์ในการจัดส่งของรางวัลเท่านั้น</p>
           </div>
 
           <div class="term-item highlight">

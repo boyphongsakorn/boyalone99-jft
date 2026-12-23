@@ -42,9 +42,10 @@
           @if (missingWarframe(r)) {
             <span class="warning-badge">ต้องเพิ่ม Warframe IGN <a routerLink="/profile">เพิ่มในโปรไฟล์ ↗</a></span>
           }
+          @if (missingSlapEmUp(r)) {
+            <span class="warning-badge">ต้องเพิ่ม Slap 'em UP! UID <a routerLink="/profile">เพิ่มในโปรไฟล์ ↗</a></span>
+          }
         </div>
-
-        <app-claim-alert [message]="claimAlert(r)" />
 
         <section class="claim-panel" aria-labelledby="claim-title">
           <div class="claim-copy">
@@ -131,6 +132,15 @@
   </footer>
 
 </main>
+
+@if (claimConfirm(); as pending) {
+  <app-claim-alert
+    [rewardTitle]="pending.reward.title"
+    [message]="pending.message"
+    (confirmed)="confirmClaim()"
+    (cancelled)="cancelClaim()"
+  />
+}
 
 @if (contactPrompt(); as prompt) {
     <div class="app-dialog-backdrop" (click)="closeContactPrompt()">

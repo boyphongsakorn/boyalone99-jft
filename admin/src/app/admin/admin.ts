@@ -8,7 +8,7 @@ import { environment } from '../../environments/environment';
 type AdminTab = 'overview' | 'rewards' | 'users' | 'redemptions' | 'history' | 'settings' | 'sso';
 type Toggle = number | boolean;
 type RewardAccent = 'peach' | 'mint' | 'lilac' | 'gold';
-type ContactType = 'email' | 'epic_id' | 'warframe_ign';
+type ContactType = 'email' | 'epic_id' | 'warframe_ign' | 'slap_em_up_uid';
 type RedemptionStatus = 'processing' | 'shipped' | 'delivered' | 'cancelled';
 type ToastTone = 'ok' | 'error';
 
@@ -62,6 +62,7 @@ interface RedemptionRow {
   email?: string | null;
   epic_username?: string | null;
   warframe_ign?: string | null;
+  slap_em_up_uid?: string | null;
   status?: RedemptionStatus | null;
   redeemed_at?: string | null;
 }
@@ -429,6 +430,7 @@ export class Admin implements OnInit {
         r.email ?? '',
         r.epic_username ?? '',
         r.warframe_ign ?? '',
+        r.slap_em_up_uid ?? '',
         String(r.id),
       ].some((v) => v.toLowerCase().includes(q));
     });
@@ -1490,6 +1492,8 @@ export class Admin implements OnInit {
         return (row.epic_username ?? '').trim();
       case 'warframe_ign':
         return (row.warframe_ign ?? '').trim();
+      case 'slap_em_up_uid':
+        return (row.slap_em_up_uid ?? '').trim();
       default:
         return '';
     }
@@ -1503,6 +1507,8 @@ export class Admin implements OnInit {
         return 'Epic ID';
       case 'warframe_ign':
         return 'Warframe IGN';
+      case 'slap_em_up_uid':
+        return "Slap 'em UP! UID";
       default:
         return '';
     }

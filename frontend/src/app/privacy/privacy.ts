@@ -29,7 +29,7 @@ import { RouterLink } from '@angular/router';
             <p>เราเก็บรวบรวมข้อมูลที่จำเป็นสำหรับการยืนยันตัวตนและการส่งของรางวัล เช่น:</p>
             <ul>
               <li>ข้อมูลจากผู้ให้บริการ OAuth (Discord, Twitch, Google) เช่น ID ผู้ใช้, ชื่อผู้ใช้, และอีเมล</li>
-              <li>ข้อมูลที่คุณระบุเพื่อรับรางวัล เช่น อีเมล, Epic Games ID หรือ Warframe IGN</li>
+              <li>ข้อมูลที่คุณระบุเพื่อรับรางวัล เช่น อีเมล, Epic Games ID, Warframe IGN หรือ Slap 'em UP! UID</li>
             </ul>
           </div>
 

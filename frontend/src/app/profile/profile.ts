@@ -1,37 +1,42 @@
-import { Component, signal, OnInit } from '@angular/core';
+import { Component, signal, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, Router } from '@angular/router';
-import { HttpClient, HttpClientModule } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { environment } from '../../environments/environment';
+import { SiteHeader } from '../site-header/site-header';
 
 @Component({
   selector: 'app-profile',
-  standalone: true,
-  imports: [FormsModule, RouterLink, HttpClientModule],
+  imports: [FormsModule, RouterLink, SiteHeader],
   templateUrl: './profile.html',
   styleUrl: './profile.css',
 })
 export class Profile implements OnInit {
+  private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
+
   protected email = signal('');
   protected epicUsername = signal('');
   protected warframeIgn = signal('');
+  protected slapEmUpUid = signal('');
+  protected displayName = signal('');
   protected userAvatar = signal('https://cdn.discordapp.com/embed/avatars/0.png');
   protected isEditing = signal(false);
-  protected saveStatus = signal<'idle' | 'saving' | 'saved'>('idle');
+  protected saveStatus = signal<'idle' | 'saving' | 'saved' | 'error'>('idle');
   protected pendingEmail = signal(0);
   protected pendingEpic = signal(0);
   protected pendingWarframe = signal(0);
+  protected pendingSlapEmUp = signal(0);
   protected lockNotice = signal<string | null>(null);
   // Originals — used to detect "clearing" a value that an in-process redemption needs
   private origEmail = '';
   private origEpic = '';
   private origWarframe = '';
+  private origSlapEmUp = '';
   protected linkedDiscord = signal<string | null>(null);
   protected linkedTwitch = signal<string | null>(null);
   protected linkedYoutube = signal<string | null>(null);
   protected mainProvider = signal<string | null>(null);
-
-  constructor(private http: HttpClient, private router: Router) {}
 
   async ngOnInit() {
     if (typeof window === 'undefined') return;
@@ -47,6 +52,7 @@ export class Profile implements OnInit {
       try {
         const parsed = JSON.parse(savedUser);
         userId = parsed.id || null;
+        this.displayName.set(parsed.username || parsed.global_name || '');
         const rawProvider = (parsed.provider || '').toLowerCase();
         this.mainProvider.set(rawProvider === 'google' ? 'youtube' : (rawProvider || null));
         this.email.set(parsed.email || '');
@@ -85,15 +91,20 @@ export class Profile implements OnInit {
     // Then load real data from database
     if (userId) {
       try {
-        this.refreshEditLock(userId);
-        const profile: any = await this.http.get(`${environment.apiUrl}/users/${encodeURIComponent(userId)}`).toPromise();
+        void this.refreshEditLock(userId);
+        const profile: any = await this.http
+          .get(`${environment.apiUrl}/users/${encodeURIComponent(userId)}`)
+          .toPromise();
         if (profile) {
           this.email.set(profile.email || '');
           this.epicUsername.set(profile.epic_username || '');
           this.warframeIgn.set(profile.warframe_ign || '');
+          this.slapEmUpUid.set(profile.slap_em_up_uid || '');
           this.origEmail = (profile.email || '').trim();
           this.origEpic = (profile.epic_username || '').trim();
           this.origWarframe = (profile.warframe_ign || '').trim();
+          this.origSlapEmUp = (profile.slap_em_up_uid || '').trim();
+          if (profile.username) this.displayName.set(profile.username);
           // DB is source of truth for links — show linked even if localStorage missed it
           if (profile.twitch_id || profile.twitch_username) {
             this.linkedTwitch.set(profile.twitch_username || 'Linked');
@@ -135,6 +146,9 @@ export class Profile implements OnInit {
   protected warframeInProcess(): boolean {
     return this.pendingWarframe() > 0;
   }
+  protected slapEmUpInProcess(): boolean {
+    return this.pendingSlapEmUp() > 0;
+  }
 
   protected emailEmptied(): boolean {
     return this.isEditing() && this.emailInProcess() && !this.email().trim();
@@ -145,20 +159,33 @@ export class Profile implements OnInit {
   protected warframeEmptied(): boolean {
     return this.isEditing() && this.warframeInProcess() && !this.warframeIgn().trim();
   }
+  protected slapEmUpEmptied(): boolean {
+    return this.isEditing() && this.slapEmUpInProcess() && !this.slapEmUpUid().trim();
+  }
   protected hasEmptiedLockedField(): boolean {
-    return this.emailEmptied() || this.epicEmptied() || this.warframeEmptied();
+    return (
+      this.emailEmptied() ||
+      this.epicEmptied() ||
+      this.warframeEmptied() ||
+      this.slapEmUpEmptied()
+    );
   }
 
   private async refreshEditLock(userId: string): Promise<void> {
     try {
-      const res = await this.http.get(`${environment.apiUrl}/users/${encodeURIComponent(userId)}/redemptions`).toPromise();
+      const res = await this.http
+        .get(`${environment.apiUrl}/users/${encodeURIComponent(userId)}/redemptions`)
+        .toPromise();
       const rows = Array.isArray(res) ? res : [];
       const pending = rows.filter(
-        (r: any) => !r.status || r.status === 'processing' || r.status === 'shipped'
+        (r: any) => !r.status || r.status === 'processing' || r.status === 'shipped',
       );
       this.pendingEmail.set(pending.filter((r: any) => r.contact_type === 'email').length);
       this.pendingEpic.set(pending.filter((r: any) => r.contact_type === 'epic_id').length);
       this.pendingWarframe.set(pending.filter((r: any) => r.contact_type === 'warframe_ign').length);
+      this.pendingSlapEmUp.set(
+        pending.filter((r: any) => r.contact_type === 'slap_em_up_uid').length,
+      );
     } catch (e) {
       console.error('Failed to fetch redemptions for edit lock', e);
     }
@@ -210,7 +237,9 @@ export class Profile implements OnInit {
       const userId = saved ? (JSON.parse(saved).id || '') : '';
       try {
         if (userId) {
-          await this.http.delete(`${environment.apiUrl}/auth/twitch/link?userId=${encodeURIComponent(userId)}`).toPromise();
+          await this.http
+            .delete(`${environment.apiUrl}/auth/twitch/link?userId=${encodeURIComponent(userId)}`)
+            .toPromise();
         }
       } catch (e) {
         console.error('Failed to unlink Twitch', e);
@@ -227,13 +256,28 @@ export class Profile implements OnInit {
     if (this.isEditing()) {
       this.lockNotice.set(null);
       if (this.hasEmptiedLockedField()) {
-        this.lockNotice.set('มีของรางวัลที่กำลังจัดส่งอยู่ — ห้ามลบข้อมูลที่ต้องใช้ส่งของออกจนกว่าจะส่งมอบครบทุกชิ้น');
+        this.lockNotice.set(
+          'มีของรางวัลที่กำลังจัดส่งอยู่ — ห้ามลบข้อมูลที่ต้องใช้ส่งของออกจนกว่าจะส่งมอบครบทุกชิ้น',
+        );
         return;
       }
-      this.saveProfile();
+      void this.saveProfile();
       return;
     }
+    this.lockNotice.set(null);
+    this.saveStatus.set('idle');
     this.isEditing.set(true);
+  }
+
+  protected cancelEdit(): void {
+    if (this.saveStatus() === 'saving') return;
+    this.email.set(this.origEmail);
+    this.epicUsername.set(this.origEpic);
+    this.warframeIgn.set(this.origWarframe);
+    this.slapEmUpUid.set(this.origSlapEmUp);
+    this.lockNotice.set(null);
+    this.saveStatus.set('idle');
+    this.isEditing.set(false);
   }
 
   protected dismissLockNotice(): void {
@@ -242,7 +286,9 @@ export class Profile implements OnInit {
 
   protected async saveProfile(): Promise<void> {
     if (this.hasEmptiedLockedField()) {
-      this.lockNotice.set('มีของรางวัลที่กำลังจัดส่งอยู่ — ห้ามลบข้อมูลที่ต้องใช้ส่งของออกจนกว่าจะส่งมอบครบทุกชิ้น');
+      this.lockNotice.set(
+        'มีของรางวัลที่กำลังจัดส่งอยู่ — ห้ามลบข้อมูลที่ต้องใช้ส่งของออกจนกว่าจะส่งมอบครบทุกชิ้น',
+      );
       return;
     }
     this.saveStatus.set('saving');
@@ -250,27 +296,34 @@ export class Profile implements OnInit {
       const saved = localStorage.getItem('user_profile');
       const userId = saved ? (JSON.parse(saved).id || '') : '';
       if (!userId) throw new Error('Not logged in');
-      const updated: any = await this.http.put(`${environment.apiUrl}/users/${encodeURIComponent(userId)}`, {
-        email: this.email(),
-        epic_username: this.epicUsername(),
-        warframe_ign: this.warframeIgn(),
-      }).toPromise();
+      const updated: any = await this.http
+        .put(`${environment.apiUrl}/users/${encodeURIComponent(userId)}`, {
+          email: this.email().trim(),
+          epic_username: this.epicUsername().trim(),
+          warframe_ign: this.warframeIgn().trim(),
+          slap_em_up_uid: this.slapEmUpUid().trim(),
+        })
+        .toPromise();
       if (updated) {
         this.email.set(updated.email || '');
         this.epicUsername.set(updated.epic_username || '');
         this.warframeIgn.set(updated.warframe_ign || '');
+        this.slapEmUpUid.set(updated.slap_em_up_uid || '');
         this.origEmail = (updated.email || '').trim();
         this.origEpic = (updated.epic_username || '').trim();
         this.origWarframe = (updated.warframe_ign || '').trim();
+        this.origSlapEmUp = (updated.slap_em_up_uid || '').trim();
       }
       this.saveStatus.set('saved');
       this.isEditing.set(false);
-      setTimeout(() => this.saveStatus.set('idle'), 3000);
+      setTimeout(() => {
+        if (this.saveStatus() === 'saved') this.saveStatus.set('idle');
+      }, 3000);
       // Saved contact info may affect pending deliveries — re-check the lock
       try { await this.refreshEditLock(userId); } catch { /* ignore */ }
     } catch (e) {
       console.error('Failed to save profile', e);
-      this.saveStatus.set('idle');
+      this.saveStatus.set('error');
     }
   }
 
