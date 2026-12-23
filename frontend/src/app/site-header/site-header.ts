@@ -7,9 +7,9 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
   template: `
     <header class="site-header">
       <div class="header-inner">
-        <a class="brand" routerLink="/" aria-label="BoyAlone99 Community — หน้าแรก">
+        <a class="brand" routerLink="/" aria-label="BoyAlone99 Rewards — หน้าแรก">
           <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span class="brand-name">BoyAlone99 <small>Community</small></span>
+          <span class="brand-name">BoyAlone99 <small>Rewards</small></span>
         </a>
 
         <nav class="site-nav" aria-label="เมนูหลัก">
