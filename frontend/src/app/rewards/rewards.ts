@@ -15,7 +15,11 @@ import { RouterLink, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../environments/environment';
-import { Reward } from '../reward-detail/reward-data';
+import {
+  Reward,
+  effectiveRewardCost,
+  rewardDiscountCost,
+} from '../reward-detail/reward-data';
 import { SiteHeader } from '../site-header/site-header';
 import { ClaimAlert } from '../claim-alert/claim-alert';
 import { clearLocalAuth, setPostLoginRedirect } from '../auth-session';
@@ -262,6 +266,14 @@ export class Rewards implements OnInit {
     return reward.one_per_user === 1 || reward.one_per_user === true;
   }
 
+  protected discountCost(reward: Reward): number | null {
+    return rewardDiscountCost(reward);
+  }
+
+  protected effectiveCost(reward: Reward): number {
+    return effectiveRewardCost(reward);
+  }
+
   protected canRedeemNow(reward: Reward): boolean {
     return (
       this.claimEnabled() &&
@@ -269,12 +281,12 @@ export class Rewards implements OnInit {
       !this.alreadyClaimed(reward) &&
       this.isLoggedIn() &&
       reward.stock > 0 &&
-      this.balance() >= reward.cost
+      this.balance() >= this.effectiveCost(reward)
     );
   }
 
   protected shortfall(reward: Reward): number {
-    return Math.max(0, reward.cost - this.balance());
+    return Math.max(0, this.effectiveCost(reward) - this.balance());
   }
 
   protected claimState(reward: Reward): ClaimState {
@@ -283,7 +295,7 @@ export class Rewards implements OnInit {
     if (this.alreadyClaimed(reward)) return 'claimed';
     if (!this.isClaimable(reward) || !this.claimEnabled()) return 'closed';
     if (!this.isLoggedIn()) return 'login';
-    if (this.balance() < reward.cost) return 'short';
+    if (this.balance() < this.effectiveCost(reward)) return 'short';
     return 'ready';
   }
 

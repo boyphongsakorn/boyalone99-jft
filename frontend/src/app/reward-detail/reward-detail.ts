@@ -20,7 +20,7 @@ import { Meta, Title } from '@angular/platform-browser';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { Reward } from './reward-data';
+import { Reward, effectiveRewardCost, rewardDiscountCost } from './reward-data';
 import { SiteHeader } from '../site-header/site-header';
 import { ClaimAlert } from '../claim-alert/claim-alert';
 import { clearLocalAuth, setPostLoginRedirect } from '../auth-session';
@@ -117,7 +117,7 @@ export class RewardDetail implements OnInit {
   protected readonly shareMessage = computed(() => {
     const reward = this.reward();
     return reward
-      ? `แลก "${reward.title}" ด้วย ${reward.cost.toLocaleString()} Alone Coin`
+      ? `แลก "${reward.title}" ด้วย ${effectiveRewardCost(reward).toLocaleString()} Alone Coin`
       : 'BoyAlone99 Community';
   });
 
@@ -186,7 +186,7 @@ export class RewardDetail implements OnInit {
 
   private applyMeta(reward: Reward): void {
     const url = `${this.origin}/reward/${reward.id}`;
-    const title = `${reward.title} — แลกด้วย ${reward.cost.toLocaleString()} Alone Coin`;
+    const title = `${reward.title} — แลกด้วย ${effectiveRewardCost(reward).toLocaleString()} Alone Coin`;
     const description = reward.description;
     const image = `${this.origin}/icon-1.png`;
 
@@ -313,8 +313,16 @@ export class RewardDetail implements OnInit {
     return reward.claimable === undefined || reward.claimable === 1 || reward.claimable === true;
   }
 
+  protected discountCost(reward: Reward): number | null {
+    return rewardDiscountCost(reward);
+  }
+
+  protected effectiveCost(reward: Reward): number {
+    return effectiveRewardCost(reward);
+  }
+
   protected shortfall(reward: Reward): number {
-    return Math.max(0, reward.cost - this.balance());
+    return Math.max(0, this.effectiveCost(reward) - this.balance());
   }
 
   protected alreadyClaimed(reward: Reward): boolean {
@@ -468,7 +476,7 @@ export class RewardDetail implements OnInit {
       this.notice.set('ของรางวัลนี้หมดแล้ว');
       return;
     }
-    if (this.balance() < reward.cost) {
+    if (this.balance() < this.effectiveCost(reward)) {
       this.notice.set('Alone Coin ยังไม่พอสำหรับรางวัลนี้');
       return;
     }

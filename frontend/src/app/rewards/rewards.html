@@ -116,8 +116,19 @@
                   {{ reward.stock > 0 ? 'เหลือ ' + reward.stock + ' ชิ้น' : 'หมดแล้ว' }}
                 </span>
               </div>
-              <span class="cost" [attr.aria-label]="'ราคา ' + reward.cost + ' Alone Coin'">
-                {{ reward.cost | number }} <small>AC</small>
+              <span
+                class="cost"
+                [class.is-sale]="discountCost(reward) !== null"
+                [attr.aria-label]="
+                  discountCost(reward) !== null
+                    ? 'ราคาลด ' + effectiveCost(reward) + ' Alone Coin จากราคาเต็ม ' + reward.cost + ' Alone Coin'
+                    : 'ราคา ' + reward.cost + ' Alone Coin'
+                "
+              >
+                {{ effectiveCost(reward) | number }} <small>AC</small>
+                @if (discountCost(reward) !== null) {
+                  <s class="cost-original">{{ reward.cost | number }} <small>AC</small></s>
+                }
               </span>
             </div>
 
@@ -151,7 +162,7 @@
                     type="button"
                     class="claim-btn"
                     (click)="onClaimClick(reward)"
-                    [attr.aria-label]="'แลก ' + reward.title + ' ด้วย ' + reward.cost + ' Alone Coin'"
+                    [attr.aria-label]="'แลก ' + reward.title + ' ด้วย ' + effectiveCost(reward) + ' Alone Coin'"
                   >แลกเลย</button>
                 }
                 @case ('login') {

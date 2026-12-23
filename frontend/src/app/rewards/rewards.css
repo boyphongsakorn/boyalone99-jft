@@ -230,6 +230,8 @@ h1 {
   white-space: nowrap;
 }
 .cost small { font-size: 0.62rem; font-weight: 600; letter-spacing: 0.04em; }
+.cost.is-sale { background: var(--coral-soft); border-color: #d9a595; color: var(--coral); }
+.cost-original { color: var(--muted); font-size: 0.7rem; font-weight: 500; margin-left: 4px; }
 
 .card-desc {
   -webkit-box-orient: vertical;

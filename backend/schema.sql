@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS rewards (
     title VARCHAR(255) NOT NULL,
     description TEXT,
     cost INT NOT NULL,
+    discount_cost INT NULL,
     accent VARCHAR(50),
     icon VARCHAR(10),
     stock INT DEFAULT 0,
@@ -39,6 +40,7 @@ CREATE TABLE IF NOT EXISTS rewards (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 ALTER TABLE rewards ADD COLUMN IF NOT EXISTS enabled TINYINT(1) NOT NULL DEFAULT 1;
+ALTER TABLE rewards ADD COLUMN IF NOT EXISTS discount_cost INT NULL;
 ALTER TABLE rewards ADD COLUMN IF NOT EXISTS contact_type VARCHAR(50) NULL;
 ALTER TABLE rewards ADD COLUMN IF NOT EXISTS claimable TINYINT(1) NOT NULL DEFAULT 1;
 ALTER TABLE rewards ADD COLUMN IF NOT EXISTS one_per_user TINYINT(1) NOT NULL DEFAULT 0;
@@ -53,9 +55,11 @@ CREATE TABLE IF NOT EXISTS redemption_history (
     reward_id INT NOT NULL,
     redeemed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     status VARCHAR(50) DEFAULT 'processing',
+    cost_paid INT NULL,
     FOREIGN KEY (user_id) REFERENCES users(id),
     FOREIGN KEY (reward_id) REFERENCES rewards(id)
 );
+ALTER TABLE redemption_history ADD COLUMN IF NOT EXISTS cost_paid INT NULL;
 
 -- Channel-point redemptions already converted to AC (prevents double-spend)
 CREATE TABLE IF NOT EXISTS channel_point_claims (

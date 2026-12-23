@@ -81,18 +81,24 @@
 
 .visual-icon { font-size: clamp(4rem, 9vw, 6.5rem); line-height: 1; }
 .visual-cost {
+  align-items: baseline;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 999px;
   bottom: 16px;
   color: var(--ink);
+  display: inline-flex;
   font-size: 0.76rem;
   font-variant-numeric: tabular-nums;
+  gap: 6px;
   padding: 6px 14px;
   position: absolute;
   right: 16px;
+  white-space: nowrap;
 }
 .visual-cost b { font-size: 1rem; }
+.visual-cost.is-sale { background: var(--coral-soft); border-color: #d9a595; color: var(--coral); }
+.visual-cost s { color: var(--muted); font-size: 0.7rem; font-weight: 500; text-decoration: line-through; }
 
 .reward-info { min-width: 0; }
 .eyebrow { color: var(--teal); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.12em; margin: 0 0 8px; text-transform: uppercase; }

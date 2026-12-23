@@ -17,6 +17,7 @@ interface AdminReward {
   title: string;
   description: string;
   cost: number;
+  discount_cost?: number | null;
   accent: RewardAccent;
   icon: string;
   stock: number;
@@ -605,14 +606,31 @@ export class Admin implements OnInit {
       this.notify('ต้องใส่ชื่อรางวัล', 'error');
       return;
     }
-    if (!Number.isFinite(this.form.cost)) {
-      this.notify('ต้องใส่ราคาเป็นตัวเลข', 'error');
+    const cost = Number(this.form.cost);
+    if (!Number.isFinite(cost) || !Number.isInteger(cost) || cost < 0) {
+      this.notify('ราคาต้องเป็นจำนวนเต็มตั้งแต่ 0 ขึ้นไป', 'error');
       return;
+    }
+    const rawDiscount = this.form.discount_cost;
+    let discountCost: number | null = null;
+    if (rawDiscount !== null && rawDiscount !== undefined && String(rawDiscount).trim() !== '') {
+      const parsed = Number(rawDiscount);
+      if (!Number.isInteger(parsed) || parsed < 0) {
+        this.notify('ราคาลดต้องเป็นจำนวนเต็มตั้งแต่ 0 ขึ้นไป', 'error');
+        return;
+      }
+      if (parsed >= cost) {
+        this.notify('ราคาลดต้องน้อยกว่าราคาเต็ม', 'error');
+        return;
+      }
+      discountCost = parsed;
     }
     this.rewardSaving.set(true);
     const payload = {
       ...this.form,
       title,
+      cost,
+      discount_cost: discountCost,
       pre_claim_alert_message: (this.form.pre_claim_alert_message ?? '').trim(),
     };
     try {
@@ -1522,6 +1540,14 @@ export class Admin implements OnInit {
     return this.rewards().indexOf(reward);
   }
 
+  protected hasDiscount(reward: AdminReward): boolean {
+    const discount = reward.discount_cost;
+    if (discount === null || discount === undefined) return false;
+    const parsed = Number(discount);
+    const fullCost = Number(reward.cost);
+    return Number.isInteger(parsed) && parsed >= 0 && parsed < fullCost;
+  }
+
   /** Delivery detail the reward asked for, or '' when the user left it empty. */
   protected deliveryValue(row: RedemptionRow): string {
     switch (row.contact_type) {
@@ -1596,6 +1622,7 @@ export class Admin implements OnInit {
       title: '',
       description: '',
       cost: 100,
+      discount_cost: null,
       accent: 'peach',
       icon: '✦',
       stock: 10,

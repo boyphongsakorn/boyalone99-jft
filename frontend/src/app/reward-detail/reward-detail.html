@@ -14,7 +14,20 @@
     <article class="reward-detail" [class]="r.accent">
       <div class="reward-visual">
         <span class="visual-icon" aria-hidden="true">{{ r.icon }}</span>
-        <span class="visual-cost"><b>{{ r.cost | number }}</b> AC</span>
+        <span
+          class="visual-cost"
+          [class.is-sale]="discountCost(r) !== null"
+          [attr.aria-label]="
+            discountCost(r) !== null
+              ? 'ราคาลด ' + effectiveCost(r) + ' Alone Coin จากราคาเต็ม ' + r.cost + ' Alone Coin'
+              : 'ราคา ' + r.cost + ' Alone Coin'
+          "
+        >
+          <b>{{ effectiveCost(r) | number }}</b> AC
+          @if (discountCost(r) !== null) {
+            <s>{{ r.cost | number }} AC</s>
+          }
+        </span>
       </div>
 
       <div class="reward-info">
@@ -52,7 +65,7 @@
             <h2 id="claim-title">แลกด้วย Alone Coin</h2>
             @if (isLoggedIn()) {
               <p>คุณมี <strong>{{ balance() | number }}</strong> Alone Coin</p>
-              @if (balance() < r.cost) {
+              @if (balance() < effectiveCost(r)) {
                 <a class="claim-hint" routerLink="/alone-coin">ขาดอีก {{ shortfall(r) | number }} AC · วิธีรับเหรียญ</a>
               }
             } @else {

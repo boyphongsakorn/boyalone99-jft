@@ -41,4 +41,13 @@ describe('Admin streamer mode', () => {
     expect(admin.streamerMode()).toBe(true);
     expect(admin.sensitive('secret')).toBe('••••••');
   });
+
+  it('detects valid discount prices', async () => {
+    const admin = await createAdmin();
+    expect(admin.hasDiscount({ cost: 200, discount_cost: 150 })).toBe(true);
+    expect(admin.hasDiscount({ cost: 200, discount_cost: 0 })).toBe(true);
+    expect(admin.hasDiscount({ cost: 200, discount_cost: 200 })).toBe(false);
+    expect(admin.hasDiscount({ cost: 200, discount_cost: null })).toBe(false);
+    expect(admin.hasDiscount({ cost: 200 })).toBe(false);
+  });
 });

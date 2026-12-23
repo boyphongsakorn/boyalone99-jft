@@ -9,6 +9,7 @@ export interface Reward {
   readonly title: string;
   readonly description: string;
   readonly cost: number;
+  readonly discount_cost?: number | null;
   readonly accent: string;
   readonly icon: string;
   readonly stock: number;
@@ -18,6 +19,21 @@ export interface Reward {
   readonly contact_type?: 'email' | 'epic_id' | 'warframe_ign' | 'slap_em_up_uid' | null;
   readonly pre_claim_alert_enabled?: number | boolean;
   readonly pre_claim_alert_message?: string | null;
+}
+
+/** Promo price when valid (integer >= 0 and below full cost), else null. */
+export function rewardDiscountCost(reward: Pick<Reward, 'cost' | 'discount_cost'>): number | null {
+  const discount = reward.discount_cost;
+  if (discount === null || discount === undefined) return null;
+  const parsed = Number(discount);
+  const fullCost = Number(reward.cost);
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed >= fullCost) return null;
+  return parsed;
+}
+
+/** Price actually charged when redeeming the reward. */
+export function effectiveRewardCost(reward: Pick<Reward, 'cost' | 'discount_cost'>): number {
+  return rewardDiscountCost(reward) ?? (Number(reward.cost) || 0);
 }
 
 /**

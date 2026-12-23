@@ -326,7 +326,14 @@
                           <b>{{ row.title }}</b>
                           <span class="sub">{{ row.description || 'ไม่มีคำอธิบาย' }} · #{{ row.id }}</span>
                         </td>
-                        <td class="num">{{ formatNumber(row.cost) }}</td>
+                        <td class="num">
+                          @if (hasDiscount(row)) {
+                            <b class="amount is-neg">{{ formatNumber(row.discount_cost) }}</b>
+                            <s class="sub">{{ formatNumber(row.cost) }}</s>
+                          } @else {
+                            {{ formatNumber(row.cost) }}
+                          }
+                        </td>
                         <td class="num">{{ formatNumber(row.stock) }}</td>
                         <td>
                           <button
@@ -1369,7 +1376,7 @@
     <h2 id="reward-editor-title">
       {{ editingId() === null ? 'เพิ่มรางวัลใหม่' : 'แก้ไขรางวัล #' + editingId() }}
     </h2>
-    <p>ราคาเป็น Alone Coin · สต็อก 0 คือแลกไม่ได้ · สลับสวิตช์แล้วบันทึกทันที</p>
+    <p>ราคาเป็น Alone Coin · ราคาลดไม่บังคับ · สต็อก 0 คือแลกไม่ได้ · สลับสวิตช์แล้วบันทึกทันที</p>
   </div>
   <div class="dialog-body">
   <div class="form-grid">
@@ -1382,8 +1389,21 @@
       <textarea id="reward-desc" rows="3" [(ngModel)]="form.description" placeholder="รายละเอียดที่ผู้ใช้เห็นบนหน้ารางวัล"></textarea>
     </div>
     <div class="field">
-      <label for="reward-cost">ราคา (AC)</label>
+      <label for="reward-cost">ราคาเต็ม (AC)</label>
       <input id="reward-cost" type="number" inputmode="numeric" min="0" step="1" [(ngModel)]="form.cost" />
+    </div>
+    <div class="field">
+      <label for="reward-discount-cost">ราคาลด (AC)</label>
+      <input
+        id="reward-discount-cost"
+        type="number"
+        inputmode="numeric"
+        min="0"
+        step="1"
+        placeholder="เว้นว่างถ้าไม่ลด"
+        [(ngModel)]="form.discount_cost"
+      />
+      <p class="hint">ต้องน้อยกว่าราคาเต็ม · เว้นว่างเมื่อไม่ลดราคา</p>
     </div>
     <div class="field">
       <label for="reward-stock">สต็อก</label>

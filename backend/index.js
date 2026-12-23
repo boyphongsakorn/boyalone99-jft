@@ -52,6 +52,32 @@ function buildAvatarUrl(userId, storedAvatar) {
   return `https://cdn.discordapp.com/avatars/${userId}/${storedAvatar}.png`;
 }
 
+// Promo price is optional; valid only as a non-negative integer below full cost.
+function normalizeDiscountCost(value, cost) {
+  if (value === undefined || value === null || value === '') return { value: null };
+  const parsed = Number(value);
+  const fullCost = Number(cost);
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    return { error: 'discount_cost must be a non-negative integer' };
+  }
+  if (!Number.isInteger(fullCost) || fullCost < 0) {
+    return { error: 'cost must be a non-negative integer' };
+  }
+  if (parsed >= fullCost) {
+    return { error: 'discount_cost must be less than cost' };
+  }
+  return { value: parsed };
+}
+
+function effectiveRewardCost(reward) {
+  const fullCost = Number(reward?.cost) || 0;
+  const discount = reward?.discount_cost;
+  if (discount === null || discount === undefined || discount === '') return fullCost;
+  const parsed = Number(discount);
+  if (Number.isInteger(parsed) && parsed >= 0 && parsed < fullCost) return parsed;
+  return fullCost;
+}
+
 // Startup migration — add missing columns for DBs created before they existed
 // (runs once at boot so admin PUT/POST and GET /rewards never 500 on first use)
 // Retries until the DB accepts connections (docker db may start after backend).
@@ -64,11 +90,13 @@ function buildAvatarUrl(userId, storedAvatar) {
       }
     };
     await backfill("ALTER TABLE rewards ADD COLUMN contact_type VARCHAR(50) NULL");
+    await backfill("ALTER TABLE rewards ADD COLUMN discount_cost INT NULL");
     await backfill("ALTER TABLE rewards ADD COLUMN claimable TINYINT(1) NOT NULL DEFAULT 1");
     await backfill("ALTER TABLE rewards ADD COLUMN one_per_user TINYINT(1) NOT NULL DEFAULT 0");
     await backfill("ALTER TABLE rewards ADD COLUMN sort_order INT NOT NULL DEFAULT 0");
     await backfill("ALTER TABLE rewards ADD COLUMN pre_claim_alert_enabled TINYINT(1) NOT NULL DEFAULT 0");
     await backfill("ALTER TABLE rewards ADD COLUMN pre_claim_alert_message TEXT NULL");
+    await backfill("ALTER TABLE redemption_history ADD COLUMN cost_paid INT NULL");
     await backfill("ALTER TABLE users ADD COLUMN warframe_ign VARCHAR(255) NULL");
     await backfill("ALTER TABLE users ADD COLUMN slap_em_up_uid VARCHAR(255) NULL");
     await backfill("ALTER TABLE users ADD COLUMN disabled TINYINT(1) NOT NULL DEFAULT 0");
@@ -353,22 +381,23 @@ app.post('/redeem', async (req, res) => {
       if (dup.length > 0) return res.status(400).json({ error: 'Already claimed this reward (one per user)' });
     }
 
+    const cost = effectiveRewardCost(r);
     const [user] = await pool.query('SELECT alone_coin, disabled FROM users WHERE id = ?', [userId]);
     if (user.length === 0) return res.status(404).json({ error: 'User not found' });
     if (user[0].disabled) return res.status(403).json({ error: 'Your account is currently disabled' });
-    if (user[0].alone_coin < r.cost) return res.status(400).json({ error: 'Insufficient Alone Coin' });
+    if (user[0].alone_coin < cost) return res.status(400).json({ error: 'Insufficient Alone Coin' });
 
-    await pool.query('UPDATE users SET alone_coin = alone_coin - ? WHERE id = ?', [r.cost, userId]);
+    await pool.query('UPDATE users SET alone_coin = alone_coin - ? WHERE id = ?', [cost, userId]);
     const [result] = await pool.query(
-      'INSERT INTO redemption_history (user_id, reward_id, status) VALUES (?, ?, ?)',
-      [userId, rid, 'processing']
+      'INSERT INTO redemption_history (user_id, reward_id, status, cost_paid) VALUES (?, ?, ?, ?)',
+      [userId, rid, 'processing', cost]
     );
     await pool.query('UPDATE rewards SET stock = stock - 1 WHERE id = ? AND stock > 0', [rid]);
     await pool.query('INSERT INTO coin_history (user_id, amount, reason) VALUES (?, ?, ?)', [
-      userId, -r.cost, `redeem: ${r.title}`
+      userId, -cost, `redeem: ${r.title}`
     ]);
 
-    res.json({ success: true, redemptionId: result.insertId, balance: user[0].alone_coin - r.cost });
+    res.json({ success: true, redemptionId: result.insertId, balance: user[0].alone_coin - cost, cost });
   } catch (error) {
     console.error('Redemption Error:', error);
     res.status(500).json({ error: 'Failed to redeem reward' });
@@ -470,10 +499,14 @@ app.post('/admin/rewards', checkAdminAuth, async (req, res) => {
   try {
     const { title, description, cost, accent, icon, stock, enabled, claimable, one_per_user, contact_type, pre_claim_alert_enabled, pre_claim_alert_message } = req.body;
     if (!title || cost === undefined) return res.status(400).json({ error: 'title and cost required' });
+    const fullCost = Number(cost);
+    if (!Number.isInteger(fullCost) || fullCost < 0) return res.status(400).json({ error: 'cost must be a non-negative integer' });
+    const discount = normalizeDiscountCost(req.body.discount_cost, fullCost);
+    if (discount.error) return res.status(400).json({ error: discount.error });
     const [maxRow] = await pool.query('SELECT COALESCE(MAX(sort_order), -1) + 1 AS nextOrder FROM rewards');
     const [result] = await pool.query(
-      'INSERT INTO rewards (title, description, cost, accent, icon, stock, enabled, claimable, one_per_user, sort_order, contact_type, pre_claim_alert_enabled, pre_claim_alert_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [title, description || '', Number(cost) || 0, accent || 'peach', icon || '✦', Number(stock) || 0, enabled === false || enabled === 0 || enabled === '0' ? 0 : 1, claimable === false || claimable === 0 || claimable === '0' ? 0 : 1, one_per_user === false || one_per_user === 0 || one_per_user === '0' ? 0 : 1, Number(maxRow[0]?.nextOrder ?? 0), contact_type || null, pre_claim_alert_enabled === true || pre_claim_alert_enabled === 1 || pre_claim_alert_enabled === '1' ? 1 : 0, pre_claim_alert_message || null]
+      'INSERT INTO rewards (title, description, cost, discount_cost, accent, icon, stock, enabled, claimable, one_per_user, sort_order, contact_type, pre_claim_alert_enabled, pre_claim_alert_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [title, description || '', fullCost, discount.value, accent || 'peach', icon || '✦', Number(stock) || 0, enabled === false || enabled === 0 || enabled === '0' ? 0 : 1, claimable === false || claimable === 0 || claimable === '0' ? 0 : 1, one_per_user === false || one_per_user === 0 || one_per_user === '0' ? 0 : 1, Number(maxRow[0]?.nextOrder ?? 0), contact_type || null, pre_claim_alert_enabled === true || pre_claim_alert_enabled === 1 || pre_claim_alert_enabled === '1' ? 1 : 0, pre_claim_alert_message || null]
     );
     const [rows] = await pool.query('SELECT *, (enabled <> 0) AS enabled, (claimable <> 0) AS claimable, (one_per_user <> 0) AS one_per_user FROM rewards WHERE id = ?', [result.insertId]);
     res.status(201).json(rows[0]);
@@ -521,9 +554,13 @@ app.put('/admin/rewards/:id', checkAdminAuth, async (req, res) => {
     // Guard: if id is not numeric, this route was hit by mistake (e.g. /reorder defined after)
     if (!/^\d+$/.test(String(id))) return res.status(404).json({ error: 'Reward not found' });
     const { title, description, cost, accent, icon, stock, enabled, claimable, one_per_user, contact_type, pre_claim_alert_enabled, pre_claim_alert_message } = req.body;
+    const fullCost = Number(cost);
+    if (!Number.isInteger(fullCost) || fullCost < 0) return res.status(400).json({ error: 'cost must be a non-negative integer' });
+    const discount = normalizeDiscountCost(req.body.discount_cost, fullCost);
+    if (discount.error) return res.status(400).json({ error: discount.error });
     await pool.query(
-      'UPDATE rewards SET title = ?, description = ?, cost = ?, accent = ?, icon = ?, stock = ?, enabled = ?, claimable = ?, one_per_user = ?, contact_type = ?, pre_claim_alert_enabled = ?, pre_claim_alert_message = ? WHERE id = ?',
-      [title, description || '', Number(cost) || 0, accent || 'peach', icon || '✦', Number(stock) || 0, enabled === false || enabled === 0 || enabled === '0' ? 0 : 1, claimable === false || claimable === 0 || claimable === '0' ? 0 : 1, one_per_user === false || one_per_user === 0 || one_per_user === '0' ? 0 : 1, contact_type || null, pre_claim_alert_enabled === true || pre_claim_alert_enabled === 1 || pre_claim_alert_enabled === '1' ? 1 : 0, pre_claim_alert_message || null, id]
+      'UPDATE rewards SET title = ?, description = ?, cost = ?, discount_cost = ?, accent = ?, icon = ?, stock = ?, enabled = ?, claimable = ?, one_per_user = ?, contact_type = ?, pre_claim_alert_enabled = ?, pre_claim_alert_message = ? WHERE id = ?',
+      [title, description || '', fullCost, discount.value, accent || 'peach', icon || '✦', Number(stock) || 0, enabled === false || enabled === 0 || enabled === '0' ? 0 : 1, claimable === false || claimable === 0 || claimable === '0' ? 0 : 1, one_per_user === false || one_per_user === 0 || one_per_user === '0' ? 0 : 1, contact_type || null, pre_claim_alert_enabled === true || pre_claim_alert_enabled === 1 || pre_claim_alert_enabled === '1' ? 1 : 0, pre_claim_alert_message || null, id]
     );
     const [rows] = await pool.query('SELECT *, (enabled <> 0) AS enabled, (claimable <> 0) AS claimable, (one_per_user <> 0) AS one_per_user FROM rewards WHERE id = ?', [id]);
     if (rows.length === 0) return res.status(404).json({ error: 'Reward not found' });
@@ -551,7 +588,7 @@ app.get('/users/:userId/redemptions', async (req, res) => {
   try {
     const { userId } = req.params;
     const [rows] = await pool.query(
-      `SELECT h.id, h.reward_id, h.redeemed_at, h.status, r.title AS reward_title, r.cost, r.contact_type
+      `SELECT h.id, h.reward_id, h.redeemed_at, h.status, r.title AS reward_title, COALESCE(h.cost_paid, r.cost) AS cost, r.contact_type
        FROM redemption_history h
        LEFT JOIN rewards r ON r.id = h.reward_id
        WHERE h.user_id = ? ORDER BY h.redeemed_at DESC LIMIT 100`,
@@ -582,7 +619,7 @@ app.put('/admin/redemptions/:id/status', checkAdminAuth, async (req, res) => {
 app.get('/admin/redemptions', checkAdminAuth, async (req, res) => {
   try {
     const [rows] = await pool.query(
-      `SELECT h.id, h.reward_id, h.redeemed_at, u.username, u.id AS user_id, u.email, u.epic_username, u.warframe_ign, u.slap_em_up_uid, r.title AS reward_title, r.cost AS reward_cost, r.contact_type
+      `SELECT h.id, h.reward_id, h.redeemed_at, u.username, u.id AS user_id, u.email, u.epic_username, u.warframe_ign, u.slap_em_up_uid, r.title AS reward_title, COALESCE(h.cost_paid, r.cost) AS reward_cost, r.contact_type
        FROM redemption_history h
        LEFT JOIN users u ON u.id = h.user_id
        LEFT JOIN rewards r ON r.id = h.reward_id
@@ -764,7 +801,7 @@ app.post('/admin/redemptions/:id/rollback', checkAdminAuth, async (req, res) => 
     const id = Number(req.params.id);
     if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid id' });
     const [rows] = await pool.query(
-      `SELECT h.user_id, h.reward_id, r.cost, r.title
+      `SELECT h.user_id, h.reward_id, COALESCE(h.cost_paid, r.cost) AS cost, r.title
        FROM redemption_history h LEFT JOIN rewards r ON r.id = h.reward_id WHERE h.id = ?`,
       [id]
     );
@@ -827,7 +864,7 @@ app.get('/users/:id/redemptions', async (req, res) => {
   try {
     const { id } = req.params;
     const [rows] = await pool.query(
-      `SELECT h.id, h.redeemed_at, r.title AS reward_title, r.cost
+      `SELECT h.id, h.redeemed_at, r.title AS reward_title, COALESCE(h.cost_paid, r.cost) AS cost
        FROM redemption_history h
        LEFT JOIN rewards r ON r.id = h.reward_id
        WHERE h.user_id = ? ORDER BY h.redeemed_at DESC LIMIT 100`,
