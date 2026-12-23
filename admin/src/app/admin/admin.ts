@@ -157,6 +157,9 @@ interface OverviewStats {
   redemptions: number;
 }
 
+const STREAMER_MODE_KEY = 'admin_streamer_mode';
+const STREAMER_MASK = '••••••';
+
 const TAB_TITLES: Record<AdminTab, string> = {
   overview: 'ภาพรวม',
   rewards: 'รางวัล',
@@ -197,6 +200,7 @@ export class Admin implements OnInit {
   protected readonly loaded = signal(false);
   protected readonly lastUpdated = signal<Date | null>(null);
   protected readonly notice = signal<Toast | null>(null);
+  protected readonly streamerMode = signal(this.readStreamerMode());
 
   protected readonly rewards = signal<AdminReward[]>([]);
   protected readonly users = signal<AdminUser[]>([]);
@@ -499,6 +503,31 @@ export class Admin implements OnInit {
     void this.router.navigateByUrl('/auth');
   }
 
+  protected toggleStreamerMode(): void {
+    const next = !this.streamerMode();
+    this.streamerMode.set(next);
+    if (this.isBrowser) {
+      try {
+        localStorage.setItem(STREAMER_MODE_KEY, next ? '1' : '0');
+      } catch {
+        /* ignore storage failures */
+      }
+    }
+    this.notify(
+      next ? 'เปิดโหมดสตรีมเมอร์ — ซ่อนข้อมูลส่วนตัวแล้ว' : 'ปิดโหมดสตรีมเมอร์ — แสดงข้อมูลตามปกติ',
+      'ok',
+    );
+  }
+
+  private readStreamerMode(): boolean {
+    if (!this.isBrowser) return false;
+    try {
+      return localStorage.getItem(STREAMER_MODE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
   // --- Loading ----------------------------------------------------------
 
   async refreshAll(): Promise<void> {
@@ -767,7 +796,10 @@ export class Admin implements OnInit {
           this.historyUser.update((u) => (u ? { ...u, alone_coin: res.balance } : u));
         }
       }
-      this.notify(`${amount > 0 ? 'เพิ่ม' : 'หัก'} ${this.formatNumber(Math.abs(amount))} AC ให้ ${user.username} แล้ว`, 'ok');
+      this.notify(
+        `${amount > 0 ? 'เพิ่ม' : 'หัก'} ${this.formatNumber(Math.abs(amount))} AC ให้ ${this.sensitive(user.username)} แล้ว`,
+        'ok',
+      );
       this.closeCoinDialog();
       const coins = await this.http
         .get<CoinRow[]>(`${environment.apiUrl}/admin/coin-history`)
@@ -797,7 +829,7 @@ export class Admin implements OnInit {
         })
         .toPromise();
       if (updated) this.users.update((list) => list.map((u) => (u.id === user.id ? updated : u)));
-      this.notify(`${user.username}: ${next ? 'ระงับการใช้งาน' : 'เปิดใช้งาน'}`, 'ok');
+      this.notify(`${this.sensitive(user.username)}: ${next ? 'ระงับการใช้งาน' : 'เปิดใช้งาน'}`, 'ok');
     } catch (error) {
       this.users.update((list) =>
         list.map((u) => (u.id === user.id ? { ...u, disabled: previous } : u)),
@@ -901,7 +933,7 @@ export class Admin implements OnInit {
 
   protected async revokeSubClaim(userId: string, platform: string): Promise<void> {
     const monthKey = (platform.split(':')[1] || '').trim();
-    if (!this.confirm(`เพิกถอนสิทธิ์ Sub ${platform} ของ ${userId} ใช่ไหม? คืน AC และผู้ใช้จะรับซ้ำไม่ได้`)) return;
+    if (!this.confirm(`เพิกถอนสิทธิ์ Sub ${platform} ของ ${this.sensitive(userId)} ใช่ไหม? คืน AC และผู้ใช้จะรับซ้ำไม่ได้`)) return;
     try {
       const res = await this.http
         .post<{ monthKey?: string; reverted?: number }>(
@@ -918,7 +950,7 @@ export class Admin implements OnInit {
 
   protected async resetSubClaim(userId: string, platform: string): Promise<void> {
     const monthKey = (platform.split(':')[1] || '').trim();
-    if (!this.confirm(`รีเซ็ต Sub ${platform} ของ ${userId} ใช่ไหม? ผู้ใช้จะรับเดือนนั้นใหม่ได้`)) return;
+    if (!this.confirm(`รีเซ็ต Sub ${platform} ของ ${this.sensitive(userId)} ใช่ไหม? ผู้ใช้จะรับเดือนนั้นใหม่ได้`)) return;
     try {
       const res = await this.http
         .post<{ monthKey?: string; reverted?: number }>(
@@ -1458,6 +1490,13 @@ export class Admin implements OnInit {
 
   // --- Display helpers --------------------------------------------------
 
+  /** Hide personal data while sharing the admin screen on stream. */
+  protected sensitive(value: string | number | null | undefined, fallback = '—'): string {
+    const text = value === null || value === undefined ? '' : String(value).trim();
+    if (!text) return fallback;
+    return this.streamerMode() ? STREAMER_MASK : text;
+  }
+
   protected formatNumber(value: number | null | undefined): string {
     return new Intl.NumberFormat('th-TH').format(Number(value ?? 0));
   }
@@ -1527,6 +1566,7 @@ export class Admin implements OnInit {
   }
 
   protected userInitial(name: string): string {
+    if (this.streamerMode()) return '•';
     return (name || '?').trim().charAt(0).toUpperCase();
   }
 

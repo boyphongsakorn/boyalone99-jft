@@ -218,6 +218,22 @@
   display: none;
 }
 
+.streamer-toggle {
+  gap: 6px;
+}
+
+.streamer-toggle.is-on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.streamer-toggle.is-on:hover {
+  background: #3b3934;
+  border-color: #3b3934;
+  color: #fff;
+}
+
 .admin-main {
   display: grid;
   gap: 16px;

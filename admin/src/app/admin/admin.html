@@ -100,6 +100,28 @@
         <h1>{{ pageTitle() }}</h1>
       </div>
       <div class="topbar-actions">
+        <button
+          type="button"
+          class="btn btn-sm streamer-toggle"
+          role="switch"
+          [attr.aria-checked]="streamerMode()"
+          [class.is-on]="streamerMode()"
+          aria-label="โหมดสตรีมเมอร์ ซ่อนข้อมูลส่วนตัวบนหน้าจอ"
+          (click)="toggleStreamerMode()"
+        >
+          @if (streamerMode()) {
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8" stroke-linecap="round" />
+              <path d="M9.5 5.5A10.4 10.4 0 0 1 12 5c5 0 8.5 4.5 9.5 7a13 13 0 0 1-3.2 4.4M6.3 7.1A13.2 13.2 0 0 0 2.5 12c1 2.5 4.5 7 9.5 7 1.4 0 2.7-.3 3.9-.9" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          } @else {
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M2.5 12C3.5 9.5 7 5 12 5s8.5 4.5 9.5 7c-1 2.5-4.5 7-9.5 7s-8.5-4.5-9.5-7Z" stroke-linejoin="round" />
+              <circle cx="12" cy="12" r="2.5" />
+            </svg>
+          }
+          <span>{{ streamerMode() ? 'Streamer mode: เปิด' : 'Streamer mode' }}</span>
+        </button>
         @if (lastUpdatedLabel()) {
           <span class="updated">{{ lastUpdatedLabel() }}</span>
         }
@@ -166,7 +188,7 @@
                   @for (row of pendingRedemptions().slice(0, 5); track row.id) {
                     <li class="pending-row">
                       <span class="pending-main">
-                        <b>{{ row.username || row.user_id || 'ไม่ทราบชื่อ' }}</b>
+                        <b>{{ sensitive(row.username || row.user_id, 'ไม่ทราบชื่อ') }}</b>
                         <span>{{ row.reward_title || 'รางวัล #' + row.id }} · {{ formatDate(row.redeemed_at) }}</span>
                       </span>
                       <span class="badge is-warn">รอดำเนินการ</span>
@@ -209,7 +231,7 @@
                 @for (row of recentCoins(); track row.id) {
                   <li class="pending-row">
                     <span class="pending-main">
-                      <b>{{ row.username || row.user_id || row.userId }}</b>
+                      <b>{{ sensitive(row.username || row.user_id || row.userId) }}</b>
                       <span>{{ row.reason || 'ไม่ระบุเหตุผล' }} · {{ formatDate(row.created_at) }}</span>
                     </span>
                     <span class="amount" [class.is-neg]="row.amount < 0">
@@ -436,18 +458,18 @@
                         <div class="user-cell">
                           <span class="avatar" aria-hidden="true">{{ userInitial(user.username) }}</span>
                           <span>
-                            <b>{{ user.username }}</b>
-                            <span class="sub">{{ user.id }}</span>
+                            <b>{{ sensitive(user.username) }}</b>
+                            <span class="sub">{{ sensitive(user.id) }}</span>
                           </span>
                         </div>
                       </td>
-                      <td>{{ user.email || '—' }}</td>
+                      <td>{{ sensitive(user.email) }}</td>
                       <td class="num">
                         <button
                           type="button"
                           class="link-btn"
                           (click)="openHistory(user)"
-                          [attr.aria-label]="'ดูประวัติเหรียญของ ' + user.username + ' ยอด ' + formatNumber(user.alone_coin) + ' AC'"
+                          [attr.aria-label]="'ดูประวัติเหรียญของ ' + sensitive(user.username) + ' ยอด ' + formatNumber(user.alone_coin) + ' AC'"
                         >
                           {{ formatNumber(user.alone_coin) }} AC
                         </button>
@@ -459,7 +481,7 @@
                             class="switch"
                             role="switch"
                             [attr.aria-checked]="!user.disabled"
-                            [attr.aria-label]="'เปิดใช้งาน ' + user.username"
+                            [attr.aria-label]="'เปิดใช้งาน ' + sensitive(user.username)"
                             [disabled]="isBusy('user:' + user.id)"
                             (click)="toggleUserDisabled(user)"
                           ></button>
@@ -517,7 +539,7 @@
                 >
                   <option value="">ผู้ใช้ทั้งหมด ({{ formatNumber(redemptions().length) }})</option>
                   @for (user of redemptionUsers(); track user.id) {
-                    <option [value]="user.id">{{ user.username }} ({{ formatNumber(user.count) }})</option>
+                    <option [value]="user.id">{{ sensitive(user.username) }} ({{ formatNumber(user.count) }})</option>
                   }
                 </select>
                 <select
@@ -551,8 +573,8 @@
                     <tr>
                       <td>{{ formatDate(row.redeemed_at) }}</td>
                       <td>
-                        {{ row.username || 'ไม่ทราบชื่อ' }}
-                        <span class="sub">{{ row.user_id }}</span>
+                        {{ sensitive(row.username, 'ไม่ทราบชื่อ') }}
+                        <span class="sub">{{ sensitive(row.user_id) }}</span>
                       </td>
                       <td>
                         {{ row.reward_title || '—' }}
@@ -562,7 +584,7 @@
                         <div class="delivery">
                           @if (row.contact_type) {
                             @if (deliveryValue(row)) {
-                              {{ deliveryValue(row) }}
+                              {{ sensitive(deliveryValue(row)) }}
                             } @else {
                               <span class="badge is-danger">{{ contactName(row.contact_type) }} ว่าง</span>
                             }
@@ -576,7 +598,7 @@
                           class="input table-select"
                           [ngModel]="row.status || 'processing'"
                           [disabled]="isBusy('redemption:' + row.id)"
-                          [attr.aria-label]="'สถานะรายการแลก #' + row.id + ' ของ ' + (row.username || row.user_id)"
+                          [attr.aria-label]="'สถานะรายการแลก #' + row.id + ' ของ ' + sensitive(row.username || row.user_id)"
                           (ngModelChange)="updateRedemptionStatus(row.id, $event)"
                         >
                           @for (status of redemptionStatuses; track status.value) {
@@ -618,7 +640,7 @@
                   >
                     <option value="">ผู้ใช้ทั้งหมด ({{ formatNumber(coinHistory().length) }})</option>
                     @for (user of coinUsers(); track user.id) {
-                      <option [value]="user.id">{{ user.username }} ({{ formatNumber(user.count) }})</option>
+                      <option [value]="user.id">{{ sensitive(user.username) }} ({{ formatNumber(user.count) }})</option>
                     }
                   </select>
                 </div>
@@ -639,7 +661,7 @@
                     @for (row of filteredCoinHistory(); track row.id) {
                       <tr>
                         <td>{{ formatDate(row.created_at) }}</td>
-                        <td>{{ row.username || row.user_id || row.userId }}</td>
+                        <td>{{ sensitive(row.username || row.user_id || row.userId) }}</td>
                         <td class="num">
                           <span class="amount" [class.is-neg]="row.amount < 0">
                             {{ row.amount > 0 ? '+' : '' }}{{ formatNumber(row.amount) }} AC
@@ -675,7 +697,7 @@
                   >
                     <option value="">ผู้ใช้ทั้งหมด ({{ formatNumber(subClaims().length) }})</option>
                     @for (user of subClaimUsers(); track user.id) {
-                      <option [value]="user.id">{{ user.username }} ({{ formatNumber(user.count) }})</option>
+                      <option [value]="user.id">{{ sensitive(user.username) }} ({{ formatNumber(user.count) }})</option>
                     }
                   </select>
                 </div>
@@ -697,8 +719,8 @@
                       <tr>
                         <td>{{ formatDate(row.claimed_at) }}</td>
                         <td>
-                          {{ row.username || row.user_id }}
-                          <span class="sub">{{ row.user_id }}</span>
+                          {{ sensitive(row.username || row.user_id) }}
+                          <span class="sub">{{ sensitive(row.user_id) }}</span>
                         </td>
                         <td><code>{{ row.platform }}</code></td>
                         <td class="num">{{ formatNumber(row.granted_ac ?? 0) }} AC</td>
@@ -1201,8 +1223,8 @@
                         <tr>
                           <td><code>{{ row.id }}</code></td>
                           <td>
-                            {{ row.user_login || '—' }}
-                            <span class="sub">{{ row.user_id }}</span>
+                            {{ sensitive(row.user_login) }}
+                            <span class="sub">{{ sensitive(row.user_id) }}</span>
                           </td>
                           <td>{{ formatDate(row.created_at) }}</td>
                           <td>
@@ -1481,7 +1503,7 @@
   @if (coinUser(); as user) {
     <div class="dialog-head">
       <h2 id="coin-dialog-title">เติม Alone Coin</h2>
-      <p>{{ user.username }} · คงเหลือ {{ formatNumber(user.alone_coin) }} AC</p>
+      <p>{{ sensitive(user.username) }} · คงเหลือ {{ formatNumber(user.alone_coin) }} AC</p>
     </div>
     <div class="dialog-body">
       <div class="field">
@@ -1528,7 +1550,7 @@
 <dialog #historyDialog class="app-dialog app-dialog-wide" aria-labelledby="history-dialog-title" (close)="closeHistory()">
   @if (historyUser(); as user) {
     <div class="dialog-head">
-      <h2 id="history-dialog-title">{{ user.username }} — {{ formatNumber(user.alone_coin) }} AC</h2>
+      <h2 id="history-dialog-title">{{ sensitive(user.username) }} — {{ formatNumber(user.alone_coin) }} AC</h2>
       <p>ประวัติเหรียญล่าสุด · ย้อนรายการได้ทีละรายการ</p>
     </div>
     <div class="dialog-body">

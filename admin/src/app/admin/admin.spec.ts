@@ -1,0 +1,44 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideRouter } from '@angular/router';
+import { Admin } from './admin';
+
+describe('Admin streamer mode', () => {
+  afterEach(() => localStorage.removeItem('admin_streamer_mode'));
+
+  async function createAdmin() {
+    await TestBed.configureTestingModule({
+      imports: [Admin],
+      providers: [provideHttpClient(), provideRouter([])],
+    }).compileComponents();
+    return TestBed.createComponent(Admin).componentInstance as any;
+  }
+
+  it('masks sensitive values and restores them when toggled off', async () => {
+    const admin = await createAdmin();
+    expect(admin.sensitive('player@example.com')).toBe('player@example.com');
+    expect(admin.userInitial('Player')).toBe('P');
+
+    admin.toggleStreamerMode();
+
+    expect(admin.streamerMode()).toBe(true);
+    expect(localStorage.getItem('admin_streamer_mode')).toBe('1');
+    expect(admin.sensitive('player@example.com')).toBe('••••••');
+    expect(admin.sensitive('')).toBe('—');
+    expect(admin.sensitive(12345)).toBe('••••••');
+    expect(admin.userInitial('Player')).toBe('•');
+
+    admin.toggleStreamerMode();
+
+    expect(admin.streamerMode()).toBe(false);
+    expect(localStorage.getItem('admin_streamer_mode')).toBe('0');
+    expect(admin.sensitive('player@example.com')).toBe('player@example.com');
+  });
+
+  it('restores the saved streamer mode preference', async () => {
+    localStorage.setItem('admin_streamer_mode', '1');
+    const admin = await createAdmin();
+    expect(admin.streamerMode()).toBe(true);
+    expect(admin.sensitive('secret')).toBe('••••••');
+  });
+});
