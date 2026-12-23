@@ -844,7 +844,7 @@ export class Admin implements OnInit {
         }
       }
       this.notify(
-        `${amount > 0 ? 'เพิ่ม' : 'หัก'} ${this.formatNumber(Math.abs(amount))} AC ให้ ${this.sensitive(user.username)} แล้ว`,
+        `${amount > 0 ? 'เพิ่ม' : 'หัก'} ${this.formatNumber(Math.abs(amount))} AC ให้ ${user.username} แล้ว`,
         'ok',
       );
       this.closeCoinDialog();
@@ -876,7 +876,7 @@ export class Admin implements OnInit {
         })
         .toPromise();
       if (updated) this.users.update((list) => list.map((u) => (u.id === user.id ? updated : u)));
-      this.notify(`${this.sensitive(user.username)}: ${next ? 'ระงับการใช้งาน' : 'เปิดใช้งาน'}`, 'ok');
+      this.notify(`${user.username}: ${next ? 'ระงับการใช้งาน' : 'เปิดใช้งาน'}`, 'ok');
     } catch (error) {
       this.users.update((list) =>
         list.map((u) => (u.id === user.id ? { ...u, disabled: previous } : u)),
@@ -1660,8 +1660,7 @@ export class Admin implements OnInit {
   }
 
   protected userInitial(name: string): string {
-    if (this.streamerMode()) return '•';
-    return (name || '?').trim().charAt(0).toUpperCase();
+    return (name || '?').trim().charAt(0).toUpperCase() || '?';
   }
 
   protected isBusy(key: string): boolean {

@@ -26,7 +26,7 @@ describe('Admin streamer mode', () => {
     expect(admin.sensitive('player@example.com')).toBe('••••••');
     expect(admin.sensitive('')).toBe('—');
     expect(admin.sensitive(12345)).toBe('••••••');
-    expect(admin.userInitial('Player')).toBe('•');
+    expect(admin.userInitial('Player')).toBe('P');
 
     admin.toggleStreamerMode();
 
