@@ -367,7 +367,7 @@ button:focus-visible {
   .page-head { align-items: stretch; flex-direction: column; gap: 18px; }
   .wallet { align-self: flex-start; }
   .catalog-bar { align-items: stretch; flex-direction: column; }
-  .catalog-tools { justify-content: stretch; }
+  .catalog-tools { flex: 0 0 auto; justify-content: stretch; }
   .search-field { flex: 1 1 auto; }
 }
 
