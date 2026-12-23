@@ -1,0 +1,75 @@
+<main class="obs-event" aria-labelledby="obs-event-title" [attr.aria-busy]="loading() ? 'true' : null">
+  <header class="brand-panel">
+    <span class="brand">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="brand-copy">
+        <strong>BoyAlone99</strong>
+        <small>Community</small>
+      </span>
+    </span>
+    <span class="brand-rule" aria-hidden="true"></span>
+    <p class="brand-label">ตารางอีเวนต์</p>
+    <p class="brand-sub">Next event window</p>
+  </header>
+
+  <section class="window-panel">
+    @if (selected(); as item) {
+      <div class="status-row">
+        <span class="status-badge" [class.is-active]="item.phase === 'active'">
+          {{ item.phase === 'active' ? 'กำลังจัดอยู่' : 'อีเวนต์ถัดไป' }}
+        </span>
+        <span class="status-note">
+          {{ item.phase === 'active' ? 'อีเวนต์กำลังทำงานอยู่' : 'เตรียมพบกันในสตรีม' }}
+        </span>
+      </div>
+      <h1 id="obs-event-title">{{ item.name }}</h1>
+      <p class="schedule">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <rect x="3.5" y="5.5" width="17" height="15" rx="3" />
+          <path d="M8 3.5v4M16 3.5v4M3.5 10h17" stroke-linecap="round" />
+        </svg>
+        <span>{{ schedule() }}</span>
+      </p>
+    } @else if (loading()) {
+      <div class="status-row">
+        <span class="status-badge is-muted">กำลังโหลด</span>
+        <span class="status-note">ดึงตารางอีเวนต์ล่าสุด</span>
+      </div>
+      <h1 id="obs-event-title" class="is-empty">กำลังโหลดอีเวนต์…</h1>
+      <p class="schedule is-empty">รอสักครู่ ระบบกำลังตรวจสอบตารางถัดไป</p>
+    } @else if (loadFailed()) {
+      <div class="status-row">
+        <span class="status-badge is-error">เชื่อมต่อไม่ได้</span>
+        <span class="status-note">ลองใหม่อัตโนมัติทุก 30 วินาที</span>
+      </div>
+      <h1 id="obs-event-title" class="is-empty">โหลดอีเวนต์ไม่สำเร็จ</h1>
+      <p class="schedule is-empty">ตรวจสอบการเชื่อมต่อเซิร์ฟเวอร์แล้วลองอีกครั้ง</p>
+    } @else {
+      <div class="status-row">
+        <span class="status-badge is-muted">ยังไม่มีกำหนดการ</span>
+        <span class="status-note">อัปเดตจากหลังบ้านอัตโนมัติ</span>
+      </div>
+      <h1 id="obs-event-title" class="is-empty">ยังไม่มีอีเวนต์ถัดไป</h1>
+      <p class="schedule is-empty">เพิ่มอีเวนต์ในหลังบ้านเพื่อแสดงบนหน้าจอนี้</p>
+    }
+  </section>
+
+  <aside class="countdown-card" [class.is-active]="selected()?.phase === 'active'" aria-live="off">
+    @if (selected(); as item) {
+      <p class="countdown-label">{{ countdownLabel() }}</p>
+      <p class="countdown-value">
+        @if (countdown(); as cd) {
+          @if (cd.days > 0) {
+            <span class="cd-days">{{ cd.days }} วัน</span>
+          }
+          <span>{{ cd.clock }}</span>
+        }
+      </p>
+      <p class="countdown-target">{{ targetLabel() }}</p>
+    } @else {
+      <p class="countdown-label">สถานะ</p>
+      <p class="countdown-value is-empty">—</p>
+      <p class="countdown-target">รออีเวนต์ถัดไป</p>
+    }
+  </aside>
+</main>

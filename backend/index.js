@@ -122,7 +122,29 @@ app.get('/rewards', async (req, res) => {
   }
 });
 
-// Public settings (claim toggle + alert bar)
+const parsePublicEventWindows = (raw) => {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const rows = [];
+    for (const item of parsed) {
+      if (typeof item !== 'object' || item === null) continue;
+      if (item.enabled === false) continue;
+      const name = typeof item.name === 'string' ? item.name.trim() : '';
+      const start = typeof item.start === 'string' ? item.start : '';
+      const end = typeof item.end === 'string' ? item.end : '';
+      if (!name || !start || !end) continue;
+      const id = typeof item.id === 'string' && item.id ? item.id : `${name}:${start}`;
+      rows.push({ id, name, start, end });
+    }
+    return rows;
+  } catch {
+    return [];
+  }
+};
+
+// Public settings (claim toggle + alert bar + OBS event windows)
 app.get('/settings', async (req, res) => {
   try {
     const [rows] = await pool.query('SELECT `key`, `value` FROM settings');
@@ -132,6 +154,7 @@ app.get('/settings', async (req, res) => {
       claim_enabled: settings.claim_enabled !== '0',
       alert_enabled: settings.alert_enabled === '1',
       alert_message: settings.alert_message || '',
+      event_windows: parsePublicEventWindows(settings.event_windows),
     });
   } catch (error) {
     console.error('Database Error:', error);
