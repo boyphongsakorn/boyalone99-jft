@@ -21,7 +21,7 @@ import { RouterLink } from '@angular/router';
 
       <section class="privacy-panel">
         <h1>นโยบายความเป็นส่วนตัว <br><span>(Privacy Policy)</span></h1>
-        <p class="subtitle">ข้อมูลของคุณถูกจัดการอย่างไรในระบบทดสอบนี้</p>
+        <p class="subtitle">ข้อมูลของคุณถูกจัดการอย่างไรใน BoyAlone99 Community</p>
 
         <div class="privacy-content">
           <div class="policy-item">
