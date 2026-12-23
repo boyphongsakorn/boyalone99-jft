@@ -1242,7 +1242,7 @@ app.get('/auth/discord/callback', async (req, res) => {
       client_secret: process.env.DISCORD_CLIENT_SECRET,
       code: code,
       grant_type: 'authorization_code',
-      redirect_uri: process.env.REDIRECT_URI || 'https://neon-granita-d423fd.netlify.app/login/callback',
+      redirect_uri: process.env.REDIRECT_URI || 'https://rewards.baln99.gg/login/callback',
     }), { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
 
     const accessToken = tokenResponse.data.access_token;
@@ -1290,7 +1290,7 @@ app.get('/auth/google/callback', async (req, res) => {
       client_secret: process.env.GOOGLE_CLIENT_SECRET,
       code: code,
       grant_type: 'authorization_code',
-      redirect_uri: process.env.REDIRECT_URI || 'https://neon-granita-d423fd.netlify.app/login/callback',
+      redirect_uri: process.env.REDIRECT_URI || 'https://rewards.baln99.gg/login/callback',
     }), { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
 
     const accessToken = tokenResponse.data.access_token;
