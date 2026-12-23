@@ -4,6 +4,7 @@ import { HttpClient, HttpClientModule } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { environment } from '../../environments/environment';
+import { setGoogleAccessToken, takePostLoginRedirect } from '../auth-session';
 
 interface DiscordUser {
   username: string;
@@ -112,10 +113,8 @@ export class LoginCallback implements OnInit {
       const qp: { [k: string]: string } = { code: code, provider };
       const ssoRedirect = ssoCtx['redirect_uri'];
       const ssoState = ssoCtx['ssoState'];
-      const ssoApp = ssoCtx['app'];
       if (ssoRedirect) qp['redirect_uri'] = String(ssoRedirect);
       if (ssoState) qp['state'] = String(ssoState);
-      if (ssoApp) qp['app'] = String(ssoApp);
       this.router.navigate(['/sso'], { queryParams: qp });
       return;
     }
@@ -175,13 +174,10 @@ export class LoginCallback implements OnInit {
             } else if (userData?.username) {
               try { localStorage.setItem('linked_youtube', String(userData.username)); } catch { /* ignore */ }
             }
-            if (googleToken) {
-              try { localStorage.setItem('google_access_token', String(googleToken)); } catch { /* ignore */ }
-            }
+            if (googleToken) setGoogleAccessToken(String(googleToken));
             // Return to the page that started the reconnect (e.g. /alone-coin)
-            const back = localStorage.getItem('post_login_redirect');
+            const back = takePostLoginRedirect();
             if (back) {
-              localStorage.removeItem('post_login_redirect');
               this.router.navigateByUrl(back);
               return;
             }
@@ -210,12 +206,9 @@ export class LoginCallback implements OnInit {
           localStorage.setItem('user_profile', JSON.stringify({ ...user, provider: 'discord' }));
           // Still keep the fresh Google token: the YouTube task needs it even
           // when the account was created through Discord/Twitch.
-          if (googleToken) {
-            try { localStorage.setItem('google_access_token', String(googleToken)); } catch { /* ignore */ }
-          }
-          const back = typeof window !== 'undefined' ? localStorage.getItem('post_login_redirect') : null;
+          if (googleToken) setGoogleAccessToken(String(googleToken));
+          const back = takePostLoginRedirect();
           if (back) {
-            localStorage.removeItem('post_login_redirect');
             this.router.navigateByUrl(back);
             return;
           }
@@ -224,10 +217,8 @@ export class LoginCallback implements OnInit {
         }
 
         if (typeof window !== 'undefined') {
-          // Persist Google access token for YouTube Data API verification (subscriptions.list)
-          if (googleToken) {
-            try { localStorage.setItem('google_access_token', String(googleToken)); } catch { /* ignore */ }
-          }
+          // Keep the short-lived Google token for YouTube verification in this tab only.
+          if (googleToken) setGoogleAccessToken(String(googleToken));
           if (userData?.username) {
             try { localStorage.setItem('linked_youtube', String(userData.username)); } catch { /* ignore */ }
           }
@@ -255,12 +246,9 @@ export class LoginCallback implements OnInit {
         localStorage.setItem('user_profile', JSON.stringify({ ...user, provider: 'discord' }));
       }
       // Return the user to where they clicked "login to claim" (if any)
-      if (typeof window !== 'undefined') {
-        const back = localStorage.getItem('post_login_redirect');
-        if (back) {
-          localStorage.removeItem('post_login_redirect');
-          this.router.navigateByUrl(back);
-        }
+      const back = takePostLoginRedirect();
+      if (back) {
+        this.router.navigateByUrl(back);
       }
     } catch (e) {
       this.error.set(`ยืนยันตัวตนด้วย ${provider === 'twitch' ? 'Twitch' : provider === 'google' || provider === 'youtube' ? 'Google' : 'Discord'} ไม่สำเร็จ`);

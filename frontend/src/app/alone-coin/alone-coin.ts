@@ -14,6 +14,7 @@ import { Router, RouterLink } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../environments/environment';
 import { SiteHeader } from '../site-header/site-header';
+import { clearLocalAuth, getGoogleAccessToken, setPostLoginRedirect } from '../auth-session';
 
 type Platform = 'twitch' | 'youtube' | 'booster' | 'lfg' | 'twitchsub' | 'channel';
 type FollowPlatform = Exclude<Platform, 'channel'>;
@@ -233,11 +234,7 @@ export class AloneCoin {
       this.setMessage('youtube', 'ยังไม่ได้ตั้งค่า Google Client ID — แจ้งผู้ดูแลระบบ', false);
       return;
     }
-    try {
-      localStorage.setItem('post_login_redirect', '/alone-coin');
-    } catch {
-      /* ignore */
-    }
+    setPostLoginRedirect('/alone-coin');
     const root = window.location.origin;
     const state = btoa(JSON.stringify({ provider: 'youtube', link: true, linkUserId: id }));
     const params = new URLSearchParams({
@@ -350,9 +347,7 @@ export class AloneCoin {
   }
 
   protected logout(): void {
-    if (this.isBrowser) {
-      localStorage.removeItem('user_profile');
-    }
+    if (this.isBrowser) clearLocalAuth();
     this.isLoggedIn.set(false);
     void this.router.navigateByUrl('/login');
   }
@@ -371,7 +366,7 @@ export class AloneCoin {
 
   private getGoogleToken(): string | null {
     if (!this.isBrowser) return null;
-    return localStorage.getItem('google_access_token');
+    return getGoogleAccessToken();
   }
 
   private async refreshStatus(): Promise<void> {

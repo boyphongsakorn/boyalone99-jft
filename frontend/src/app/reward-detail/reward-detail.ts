@@ -23,6 +23,7 @@ import { environment } from '../../environments/environment';
 import { Reward } from './reward-data';
 import { SiteHeader } from '../site-header/site-header';
 import { ClaimAlert } from '../claim-alert/claim-alert';
+import { clearLocalAuth, setPostLoginRedirect } from '../auth-session';
 
 interface UserProfile {
   readonly id?: string | number;
@@ -402,7 +403,7 @@ export class RewardDetail implements OnInit {
     if (!this.isLoggedIn()) {
       if (this.isBrowser) {
         try {
-          localStorage.setItem('post_login_redirect', `/reward/${reward.id}`);
+          setPostLoginRedirect(`/reward/${reward.id}`);
         } catch {
           /* ignore storage failures */
         }
@@ -582,9 +583,7 @@ export class RewardDetail implements OnInit {
   }
 
   protected logout(): void {
-    if (this.isBrowser) {
-      localStorage.removeItem('user_profile');
-    }
+    if (this.isBrowser) clearLocalAuth();
     this.isLoggedIn.set(false);
     void this.router.navigateByUrl('/login');
   }

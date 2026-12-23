@@ -18,6 +18,7 @@ import { environment } from '../../environments/environment';
 import { Reward } from '../reward-detail/reward-data';
 import { SiteHeader } from '../site-header/site-header';
 import { ClaimAlert } from '../claim-alert/claim-alert';
+import { clearLocalAuth, setPostLoginRedirect } from '../auth-session';
 
 type ContactType = 'email' | 'epic_id' | 'warframe_ign' | 'slap_em_up_uid';
 type ClaimState = 'ready' | 'login' | 'short' | 'claimed' | 'soldout' | 'closed';
@@ -325,13 +326,7 @@ export class Rewards implements OnInit {
   protected async onClaimClick(reward: Reward): Promise<void> {
     // Not logged in: route to /login so the user can authenticate first
     if (!this.isLoggedIn()) {
-      if (typeof window !== 'undefined') {
-        try {
-          localStorage.setItem('post_login_redirect', this.router.url || '/');
-        } catch {
-          /* ignore */
-        }
-      }
+      setPostLoginRedirect(this.router.url || '/');
       this.router.navigateByUrl('/login');
       return;
     }
@@ -491,9 +486,7 @@ export class Rewards implements OnInit {
   }
 
   protected logout(): void {
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('user_profile');
-    }
+    clearLocalAuth();
     this.isLoggedIn.set(false);
     this.router.navigateByUrl('/login');
   }

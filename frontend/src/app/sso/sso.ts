@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpClient, HttpClientModule } from '@angular/common/http';
 import { environment } from '../../environments/environment';
+import { setGoogleAccessToken } from '../auth-session';
 
 interface SsoUser {
   username: string;
@@ -161,12 +162,12 @@ interface SsoUser {
   `],
 })
 export class Sso implements OnInit {
-  protected loading = signal(false);
+  protected loading = signal(true);
   protected error = signal<string | null>(null);
   protected user = signal<SsoUser | null>(null);
   protected userAvatar = signal('');
   protected siteBlocked = signal(false);
-  protected appName = signal('External App');
+  protected appName = signal('Alone Coin SSO');
   protected currentUser = signal<SsoUser | null>(null);
   protected currentAvatar = signal('');
   protected providers = signal<string[]>(['discord', 'twitch', 'youtube']);
@@ -179,20 +180,31 @@ export class Sso implements OnInit {
     const params = this.route.snapshot.queryParamMap;
     this.redirectUri = params.get('redirect_uri');
     this.state = params.get('state');
-    const app = params.get('app') || params.get('client') || 'External App';
-    this.appName.set(app);
+    if (!this.redirectUri || !this.isSafeRedirectUri(this.redirectUri)) {
+      this.siteBlocked.set(true);
+      this.loading.set(false);
+      return;
+    }
 
     // Allowlist guard: verify redirect_uri against sso_clients (admin-approved).
-    // The same call returns which social logins this site may use.
-    if (this.redirectUri) {
-      try {
-        const verify: any = await this.http.get(`${environment.apiUrl}/sso/verify?redirect_uri=${encodeURIComponent(this.redirectUri)}`).toPromise();
-        const allowed = Array.isArray(verify?.providers) ? verify.providers.map((p: any) => String(p).toLowerCase()) : [];
-        this.providers.set(allowed);
-      } catch {
-        this.siteBlocked.set(true);
-        return;
-      }
+    // Display only the admin-verified site name; ignore any query-supplied app label.
+    try {
+      const verify: any = await this.http
+        .get(`${environment.apiUrl}/sso/verify?redirect_uri=${encodeURIComponent(this.redirectUri)}`)
+        .toPromise();
+      if (verify?.allowed !== true) throw new Error('SSO client not allowed');
+      const verifiedName = typeof verify?.name === 'string' ? verify.name.trim() : '';
+      this.appName.set(verifiedName || 'Approved Site');
+      const allowed = Array.isArray(verify?.providers)
+        ? verify.providers
+            .map((p: any) => String(p).toLowerCase())
+            .filter((p: string) => ['discord', 'twitch', 'youtube'].includes(p))
+        : [];
+      this.providers.set(allowed);
+    } catch {
+      this.siteBlocked.set(true);
+      this.loading.set(false);
+      return;
     }
 
     // Already logged in? Show current session on top — user can continue
@@ -212,8 +224,21 @@ export class Sso implements OnInit {
     // If backend redirected here with ?code= after OAuth, exchange it
     if (code) {
       await this.exchangeCode(code);
+      return;
     }
-    // Otherwise show provider buttons (user picks login)
+    this.loading.set(false);
+  }
+
+  private isSafeRedirectUri(uri: string): boolean {
+    try {
+      const url = new URL(uri);
+      if (url.username || url.password) return false;
+      if (url.protocol === 'https:') return true;
+      if (url.protocol !== 'http:') return false;
+      return ['localhost', '127.0.0.1', '[::1]', '::1'].includes(url.hostname.toLowerCase());
+    } catch {
+      return false;
+    }
   }
 
   protected allows(provider: string): boolean {
@@ -275,6 +300,13 @@ export class Sso implements OnInit {
       // Here we fetch the profile directly: try google, then discord
       let profile: any = null;
       const provider = (this.route.snapshot.queryParamMap.get('provider') || '').toLowerCase();
+      const providerKey = provider === 'google' ? 'youtube' : provider;
+      if (!['discord', 'twitch', 'youtube'].includes(providerKey)) {
+        throw { error: { error: 'Unsupported sign-in provider' } };
+      }
+      if (!this.allows(providerKey)) {
+        throw { error: { error: 'This site is not allowed to use this sign-in provider' } };
+      }
       if (provider === 'google' || provider === 'youtube') {
         profile = await this.http.get(`${environment.apiUrl}/auth/google/callback?code=${encodeURIComponent(code)}`).toPromise();
         profile = { ...(profile as object), provider: 'google' };
@@ -290,8 +322,8 @@ export class Sso implements OnInit {
       const u = profile as SsoUser;
       this.user.set(u);
       this.userAvatar.set(this.resolveAvatar(u));
-      if (typeof window !== 'undefined' && (profile as any)?.accessToken) {
-        try { localStorage.setItem('google_access_token', String((profile as any).accessToken)); } catch { /* ignore */ }
+      if ((profile as any)?.accessToken) {
+        setGoogleAccessToken(String((profile as any).accessToken));
       }
       try { localStorage.setItem('user_profile', JSON.stringify({ ...u, provider: (u.provider || provider || 'sso') })); } catch { /* ignore */ }
       // Hand back to the external site: redirect_uri + ?token payload + state
@@ -325,7 +357,7 @@ export class Sso implements OnInit {
 
   private returnToClient(u: SsoUser): void {
     if (typeof window === 'undefined') return;
-    if (!this.redirectUri) return; // no external client — stay on success screen
+    if (!this.redirectUri || !this.isSafeRedirectUri(this.redirectUri)) return;
     if (this.siteBlocked()) return; // unapproved site — never redirect profile out
     try {
       const payload = btoa(JSON.stringify({

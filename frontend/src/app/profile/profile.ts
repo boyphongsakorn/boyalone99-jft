@@ -4,6 +4,7 @@ import { RouterLink, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../environments/environment';
 import { SiteHeader } from '../site-header/site-header';
+import { clearGoogleAccessToken, clearLocalAuth } from '../auth-session';
 
 @Component({
   selector: 'app-profile',
@@ -248,6 +249,7 @@ export class Profile implements OnInit {
       this.linkedTwitch.set(null);
     } else {
       localStorage.removeItem('linked_youtube');
+      clearGoogleAccessToken();
       this.linkedYoutube.set(null);
     }
   }
@@ -328,9 +330,7 @@ export class Profile implements OnInit {
   }
 
   protected logout(): void {
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('user_profile');
-    }
+    clearLocalAuth();
     this.router.navigateByUrl('/');
   }
 }

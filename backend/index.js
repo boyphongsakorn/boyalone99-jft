@@ -31,6 +31,19 @@ const pool = mysql.createPool({
 
 const ADMIN_JWT_SECRET = process.env.ADMIN_JWT_SECRET || crypto.randomBytes(32).toString('hex');
 
+function isAllowedSsoRedirectUri(value) {
+  if (typeof value !== 'string' || value.length > 1024) return false;
+  try {
+    const url = new URL(value.trim());
+    if (url.username || url.password) return false;
+    if (url.protocol === 'https:') return true;
+    if (url.protocol !== 'http:') return false;
+    return ['localhost', '127.0.0.1', '[::1]', '::1'].includes(url.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 // Avatar helper — stored avatars may be a Discord hash, a full URL
 // (Google/Twitch), or null. Returns a displayable URL or null.
 function buildAvatarUrl(userId, storedAvatar) {
@@ -211,8 +224,12 @@ app.get('/admin/sso/clients', checkAdminAuth, async (req, res) => {
 
 app.post('/admin/sso/clients', checkAdminAuth, async (req, res) => {
   try {
-    const { name, redirect_uri } = req.body;
+    const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+    const redirect_uri = typeof req.body.redirect_uri === 'string' ? req.body.redirect_uri.trim() : '';
     if (!name || !redirect_uri) return res.status(400).json({ error: 'name and redirect_uri required' });
+    if (!isAllowedSsoRedirectUri(redirect_uri)) {
+      return res.status(400).json({ error: 'redirect_uri must use https (http only for localhost)' });
+    }
     const providers = normalizeProviders(req.body.providers);
     const providerValue = (providers ?? [...SSO_PROVIDERS]).join(',');
     const [result] = await pool.query(
@@ -238,7 +255,13 @@ app.put('/admin/sso/clients/:id', checkAdminAuth, async (req, res) => {
     const params = [];
     if (providers !== null) { sets.push('providers = ?'); params.push(providers.join(',')); }
     if (typeof req.body.name === 'string' && req.body.name.trim()) { sets.push('name = ?'); params.push(req.body.name.trim()); }
-    if (typeof req.body.redirect_uri === 'string' && req.body.redirect_uri.trim()) { sets.push('redirect_uri = ?'); params.push(req.body.redirect_uri.trim()); }
+    if (typeof req.body.redirect_uri === 'string' && req.body.redirect_uri.trim()) {
+      const redirectUri = req.body.redirect_uri.trim();
+      if (!isAllowedSsoRedirectUri(redirectUri)) {
+        return res.status(400).json({ error: 'redirect_uri must use https (http only for localhost)' });
+      }
+      sets.push('redirect_uri = ?'); params.push(redirectUri);
+    }
     if (req.body.enabled !== undefined) { sets.push('enabled = ?'); params.push(req.body.enabled === true || req.body.enabled === 1 || req.body.enabled === '1' ? 1 : 0); }
     if (sets.length === 0) return res.status(400).json({ error: 'Nothing to update' });
     params.push(id);
@@ -399,6 +422,9 @@ app.get('/sso/verify', async (req, res) => {
   try {
     const { redirect_uri } = req.query;
     if (!redirect_uri) return res.status(403).json({ allowed: false, error: 'redirect_uri required' });
+    if (!isAllowedSsoRedirectUri(String(redirect_uri))) {
+      return res.status(403).json({ allowed: false, error: 'redirect_uri must use https (http only for localhost)' });
+    }
     const [rows] = await pool.query(
       'SELECT id, name, providers FROM sso_clients WHERE redirect_uri = ? AND enabled = 1',
       [String(redirect_uri)]

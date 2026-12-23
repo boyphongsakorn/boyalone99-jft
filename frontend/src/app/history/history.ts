@@ -3,6 +3,7 @@ import { RouterLink, Router } from '@angular/router';
 import { HttpClient, HttpClientModule } from '@angular/common/http';
 import { environment } from '../../environments/environment';
 import { ThaiDatePipe } from '../thai-date.pipe';
+import { clearLocalAuth } from '../auth-session';
 
 interface CoinRow {
   readonly id: number;
@@ -78,7 +79,7 @@ export class History implements OnInit {
   }
 
   protected logout(): void {
-    if (typeof window !== 'undefined') localStorage.removeItem('user_profile');
+    clearLocalAuth();
     this.router.navigateByUrl('/login');
   }
 }

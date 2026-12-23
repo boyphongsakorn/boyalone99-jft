@@ -26,27 +26,38 @@ import { RouterLink } from '@angular/router';
         <div class="terms-content">
           <div class="term-item">
             <h3>1. วัตถุประสงค์ของเว็บไซต์</h3>
-            <p>เว็บไซต์นี้ถูกสร้างขึ้นเพื่อเป็นส่วนหนึ่งของโปรเจกต์ทดสอบระบบและให้ชุมชน BoyAlone99 ได้ร่วมสนุกกับการสะสม Alone Coin เพื่อแลกของรางวัล</p>
+            <p>เว็บไซต์ <strong>rewards.baln99.gg</strong> เป็นพื้นที่อย่างเป็นทางการของ BoyAlone99 Community สำหรับสะสม Alone Coin จากการทำภารกิจที่กำหนด และนำไปแลกของรางวัลภายในชุมชน การใช้งานเว็บไซต์ไม่มีค่าใช้จ่าย และไม่มีความเกี่ยวข้องหรือได้รับการรับรองจาก Discord, Twitch, Google, Epic Games, Warframe หรือ Slap 'em UP!</p>
           </div>
 
           <div class="term-item">
             <h3>2. การสะสมและแลกเหรียญ (Alone Coin)</h3>
-            <p>การได้รับเหรียญและการนำเหรียญไปแลกของรางวัลเป็นไปตามเงื่อนไขที่ผู้ดูแลระบบกำหนดไว้ในหน้า Rewards โดยผู้ดูแลระบบขอสงวนสิทธิ์ในการเปลี่ยนแปลงเงื่อนไขได้ตลอดเวลา</p>
+            <p>Alone Coin ได้จากการทำภารกิจที่ระบุไว้ในหน้า “วิธีรับเหรียญ” เท่านั้น ระบบจะตรวจสอบสิทธิ์ก่อนเพิ่มเหรียญ ของรางวัลมีจำนวนจำกัดและอาจมีเงื่อนไข เช่น จำกัด 1 ครั้งต่อคน ผู้ดูแลระบบอาจปรับเปลี่ยนจำนวนหรือรายการรางวัลได้ และจะแจ้งให้ทราบบนหน้าเว็บไซต์</p>
           </div>
 
           <div class="term-item">
-            <h3>3. ข้อมูลส่วนบุคคล</h3>
-            <p>ข้อมูลที่ผู้ใช้ระบุ เช่น Email, Epic Games ID, Warframe IGN หรือ Slap 'em UP! UID จะถูกนำมาใช้เพื่อวัตถุประสงค์ในการจัดส่งของรางวัลเท่านั้น</p>
+            <h3>3. ข้อมูลส่วนบุคคลและการเข้าสู่ระบบ</h3>
+            <p>เราเก็บเฉพาะข้อมูลที่จำเป็นสำหรับการยืนยันตัวตนและการจัดส่งรางวัล เช่น ชื่อผู้ใช้ อีเมล Epic Games ID Warframe IGN หรือ Slap 'em UP! UID ระบบไม่ขอรหัสผ่านหรือข้อมูลบัตร การเข้าสู่ระบบใช้บริการ OAuth ของ Discord, Twitch หรือ Google เท่านั้น</p>
           </div>
 
-          <div class="term-item highlight">
-            <h3>4. ข้อจำกัดความรับผิดชอบด้านข้อมูล (โปรเจกต์ทดสอบ)</h3>
-            <p>เนื่องจากโปรเจกต์นี้เป็น <strong>ระบบทดสอบ (Testing Project)</strong> ข้อมูลบางส่วนในระบบอาจมีความคลาดเคลื่อน ผิดพลาด หรือสูญหายได้ ผู้ใช้งานยอมรับว่าข้อมูลที่ปรากฏอาจไม่ถูกต้อง 100% และผู้พัฒนาจะไม่รับผิดชอบต่อความเสียหายที่เกิดจากความผิดพลาดของข้อมูลในระบบทดสอบนี้</p>
+          <div class="term-item">
+            <h3>4. การจัดส่งของรางวัล</h3>
+            <p>ผู้ใช้งานต้องกรอกข้อมูลติดต่อให้ถูกต้องและเป็นของตน ผู้ดูแลระบบจะจัดส่งรางวัลตามช่องทางที่ระบุไว้กับแต่ละรายการ หากข้อมูลไม่ถูกต้องหรือไม่ครบถ้วน อาจทำให้การจัดส่งล่าช้าหรือไม่สามารถส่งมอบได้</p>
           </div>
 
           <div class="term-item">
             <h3>5. การระงับการใช้งาน</h3>
-            <p>ผู้ดูแลระบบขอสงวนสิทธิ์ในการระงับการใช้งาน หรือยกเลิกการแลกรางวัล หากพบว่ามีการใช้งานที่ผิดวัตถุประสงค์ หรือมีการทุจริตเกิดขึ้น</p>
+            <p>ผู้ดูแลระบบขอสงวนสิทธิ์ในการระงับการใช้งานหรือยกเลิกการแลกรางวัล หากพบการใช้งานที่ผิดวัตถุประสงค์ การสร้างหลายบัญชี หรือการทุจริตเพื่อรับเหรียญหรือรางวัล</p>
+          </div>
+
+          <div class="term-item" id="contact">
+            <h3>6. ช่องทางติดต่อ</h3>
+            <p>หากมีคำถามเกี่ยวกับระบบหรือต้องการแจ้งปัญหา สามารถติดต่อผู้ดูแลได้ผ่านช่องทางทางการของ BoyAlone99:</p>
+            <ul class="contact-list">
+              <li><a href="https://discord.gg/bJzpRzYnR4" target="_blank" rel="noopener noreferrer">Discord Community</a></li>
+              <li><a href="https://twitch.tv/BoyAlone99" target="_blank" rel="noopener noreferrer">Twitch</a></li>
+              <li><a href="https://youtube.com/@BoyAlone99Gaming" target="_blank" rel="noopener noreferrer">YouTube</a></li>
+              <li><a href="https://x.com/boyalone99" target="_blank" rel="noopener noreferrer">X (Twitter)</a></li>
+            </ul>
           </div>
         </div>
 
@@ -80,6 +91,7 @@ import { RouterLink } from '@angular/router';
     .terms-panel h1 { font-size: 1.8rem; margin: 0; transform: rotate(-1deg); line-height: 1.2; }
     .terms-panel h1 span { font-size: 1rem; color: #77746d; display: block; font-weight: normal; margin-top: 8px; }
     .subtitle { color: #77746d; font-size: .85rem; margin: 4px 0 32px; }
+    @media (max-width: 560px) { .terms-panel { padding: 24px; } }
     
     .terms-content { display: grid; gap: 24px; }
     .term-item { background: #fff; border: 1px solid #252525; border-radius: 6px; padding: 16px; box-shadow: 3px 3px 0 #252525; }
@@ -87,6 +99,9 @@ import { RouterLink } from '@angular/router';
     .term-item p { font-size: .85rem; line-height: 1.6; margin: 0; color: #444; }
     .term-item.highlight { border: 2px solid #c05d46; background: #fffafa; }
     .term-item.highlight h3 { color: #c05d46; }
+    .contact-list { display: grid; gap: 6px; list-style: none; margin: 12px 0 0; padding: 0; }
+    .contact-list a { color: #252525; font-size: .85rem; text-decoration-color: #e0b44f; text-underline-offset: 3px; }
+    .contact-list a:hover { color: #c05d46; }
 
     .terms-footer { margin-top: 40px; text-align: center; display: grid; gap: 20px; }
     .terms-footer p { font-size: .8rem; color: #77746d; }
