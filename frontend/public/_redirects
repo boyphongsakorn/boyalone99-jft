@@ -1,0 +1,2 @@
+# Serve prerendered routes as-is; send other client-side routes to the CSR shell.
+/reward/*  /index.csr.html  200
