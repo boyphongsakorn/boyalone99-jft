@@ -24,6 +24,7 @@ import { Reward, effectiveRewardCost, rewardDiscountCost } from './reward-data';
 import { SiteHeader } from '../site-header/site-header';
 import { ClaimAlert } from '../claim-alert/claim-alert';
 import { clearLocalAuth, setPostLoginRedirect } from '../auth-session';
+import { TWITCH_LIVE_DELAY_WARNING, TwitchLiveService } from '../twitch-live.service';
 
 interface UserProfile {
   readonly id?: string | number;
@@ -86,6 +87,7 @@ export class RewardDetail implements OnInit {
   private readonly request = inject(REQUEST, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+  private readonly twitchLive = inject(TwitchLiveService);
 
   private readonly modalClose = viewChild<ElementRef<HTMLButtonElement>>('modalClose');
   private lastFocused: HTMLElement | null = null;
@@ -419,12 +421,22 @@ export class RewardDetail implements OnInit {
       await this.router.navigateByUrl('/login');
       return;
     }
-    const alertMessage = this.claimAlert(reward);
-    if (alertMessage) {
-      this.openClaimConfirm(reward, alertMessage);
+    const confirmMessage = await this.claimConfirmMessage(reward);
+    if (confirmMessage) {
+      this.openClaimConfirm(reward, confirmMessage);
       return;
     }
     await this.redeem(reward);
+  }
+
+  private async claimConfirmMessage(reward: Reward): Promise<string> {
+    const parts: string[] = [];
+    if (await this.twitchLive.isBoyaloneLiveNow()) {
+      parts.push(TWITCH_LIVE_DELAY_WARNING);
+    }
+    const alertMessage = this.claimAlert(reward);
+    if (alertMessage) parts.push(alertMessage);
+    return parts.join('\n\n');
   }
 
   private openClaimConfirm(reward: Reward, message: string): void {

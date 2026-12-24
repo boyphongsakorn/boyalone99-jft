@@ -1,4 +1,4 @@
-import { isBoyaloneLive } from './alert-bar';
+import { isBoyaloneLive } from './twitch-live.service';
 
 describe('Twitch live status', () => {
   it('matches BoyAlone99 live payloads', () => {

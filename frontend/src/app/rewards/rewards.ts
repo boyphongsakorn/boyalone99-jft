@@ -23,6 +23,7 @@ import {
 import { SiteHeader } from '../site-header/site-header';
 import { ClaimAlert } from '../claim-alert/claim-alert';
 import { clearLocalAuth, setPostLoginRedirect } from '../auth-session';
+import { TWITCH_LIVE_DELAY_WARNING, TwitchLiveService } from '../twitch-live.service';
 
 type ContactType = 'email' | 'epic_id' | 'warframe_ign' | 'slap_em_up_uid';
 type ClaimState = 'ready' | 'login' | 'short' | 'claimed' | 'soldout' | 'closed';
@@ -40,6 +41,7 @@ export class Rewards implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
+  private readonly twitchLive = inject(TwitchLiveService);
   private readonly isBrowser = typeof window !== 'undefined';
 
   private readonly modalClose = viewChild<ElementRef<HTMLButtonElement>>('modalClose');
@@ -342,12 +344,22 @@ export class Rewards implements OnInit {
       this.router.navigateByUrl('/login');
       return;
     }
-    const alertMessage = this.claimAlert(reward);
-    if (alertMessage) {
-      this.openClaimConfirm(reward, alertMessage);
+    const confirmMessage = await this.claimConfirmMessage(reward);
+    if (confirmMessage) {
+      this.openClaimConfirm(reward, confirmMessage);
       return;
     }
     await this.redeem(reward);
+  }
+
+  private async claimConfirmMessage(reward: Reward): Promise<string> {
+    const parts: string[] = [];
+    if (await this.twitchLive.isBoyaloneLiveNow()) {
+      parts.push(TWITCH_LIVE_DELAY_WARNING);
+    }
+    const alertMessage = this.claimAlert(reward);
+    if (alertMessage) parts.push(alertMessage);
+    return parts.join('\n\n');
   }
 
   private openClaimConfirm(reward: Reward, message: string): void {

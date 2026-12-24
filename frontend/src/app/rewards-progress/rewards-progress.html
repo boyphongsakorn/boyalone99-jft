@@ -18,6 +18,13 @@
     <p class="notice" role="status">{{ msg }}</p>
   }
 
+  @if (isLive()) {
+    <div class="live-warning" role="status">
+      <span class="live-warning-icon" aria-hidden="true">!</span>
+      <p>{{ liveWarning }}</p>
+    </div>
+  }
+
   @if (loading()) {
     <p class="notice" style="text-align:center">กำลังโหลดของรางวัล…</p>
   } @else {
