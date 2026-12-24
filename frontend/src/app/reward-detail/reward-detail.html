@@ -77,6 +77,8 @@
               @if (balance() < effectiveCost(r)) {
                 <a class="claim-hint" routerLink="/alone-coin">ขาดอีก {{ shortfall(r) | number }} AC · วิธีรับเหรียญ</a>
               }
+            } @else if (requiresDiscordMember(r)) {
+              <p>เข้าสู่ระบบด้วย Discord เพื่อเช็คเหรียญและแลกรับ</p>
             } @else {
               <p>ล็อกอินเพื่อเช็คเหรียญและแลกรับ</p>
             }
@@ -84,9 +86,13 @@
           <button
             type="button"
             class="claim-btn"
+            [class.claim-btn-discord]="!isLoggedIn() && requiresDiscordMember(r)"
             [disabled]="isClaimDisabled(r)"
             (click)="onClaimClick(r)"
           >
+            @if (!isLoggedIn() && requiresDiscordMember(r)) {
+              <span class="discord-mark" aria-hidden="true">D</span>
+            }
             {{ claimLabel(r) }} <span aria-hidden="true">↗</span>
           </button>
         </section>

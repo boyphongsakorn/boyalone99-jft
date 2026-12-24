@@ -29,7 +29,7 @@ import {
 } from './reward-data';
 import { SiteHeader } from '../site-header/site-header';
 import { ClaimAlert } from '../claim-alert/claim-alert';
-import { clearLocalAuth, setPostLoginRedirect } from '../auth-session';
+import { clearLocalAuth, setPostLoginRedirect, startDiscordLogin } from '../auth-session';
 import { TWITCH_LIVE_DELAY_WARNING, TwitchLiveService } from '../twitch-live.service';
 
 interface UserProfile {
@@ -378,7 +378,9 @@ export class RewardDetail implements OnInit {
     if (reward.enabled === 0 || reward.enabled === false) return 'ปิดให้แลกชั่วคราว';
     if (reward.stock <= 0) return 'ของหมด';
     if (!this.isClaimable(reward)) return 'ยังไม่เปิดให้รับ';
-    if (!this.isLoggedIn()) return 'ล็อกอินเพื่อรับ';
+    if (!this.isLoggedIn()) {
+      return this.requiresDiscordMember(reward) ? 'เข้าสู่ระบบด้วย Discord' : 'ล็อกอินเพื่อรับ';
+    }
     if (!this.claimEnabled()) return 'ยังไม่เปิดให้รับ';
     if (this.alreadyClaimed(reward)) return 'แลกแล้ว';
     return 'แลกเลย';
@@ -456,9 +458,11 @@ export class RewardDetail implements OnInit {
 
   protected async onClaimClick(reward: Reward): Promise<void> {
     if (!this.isLoggedIn()) {
+      const back = `/reward/${reward.id}`;
+      if (rewardRequiresDiscordMember(reward) && startDiscordLogin(back)) return;
       if (this.isBrowser) {
         try {
-          setPostLoginRedirect(`/reward/${reward.id}`);
+          setPostLoginRedirect(back);
         } catch {
           /* ignore storage failures */
         }

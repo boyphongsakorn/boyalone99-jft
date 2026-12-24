@@ -1,3 +1,5 @@
+import { environment } from '../environments/environment';
+
 const GOOGLE_TOKEN_KEY = 'google_access_token';
 const POST_LOGIN_KEY = 'post_login_redirect';
 
@@ -42,6 +44,23 @@ export function setPostLoginRedirect(path: string): void {
   } catch {
     /* ignore storage failures */
   }
+}
+
+/** Starts the Discord OAuth login flow, remembering the page to return to. */
+export function startDiscordLogin(redirectPath?: string | null): boolean {
+  if (typeof window === 'undefined') return false;
+  if (redirectPath) setPostLoginRedirect(redirectPath);
+  const clientId = environment.discordClientId;
+  if (!clientId || clientId.startsWith('YOUR_')) return false;
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: `${window.location.origin}/login/callback`,
+    response_type: 'code',
+    scope: 'identify guilds',
+    state: btoa(JSON.stringify({ provider: 'discord' })),
+  });
+  window.location.href = `https://discord.com/api/oauth2/authorize?${params.toString()}`;
+  return true;
 }
 
 export function takePostLoginRedirect(): string | null {

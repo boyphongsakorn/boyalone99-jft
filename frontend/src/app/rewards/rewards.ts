@@ -24,7 +24,7 @@ import {
 } from '../reward-detail/reward-data';
 import { SiteHeader } from '../site-header/site-header';
 import { ClaimAlert } from '../claim-alert/claim-alert';
-import { clearLocalAuth, setPostLoginRedirect } from '../auth-session';
+import { clearLocalAuth, setPostLoginRedirect, startDiscordLogin } from '../auth-session';
 import { TWITCH_LIVE_DELAY_WARNING, TwitchLiveService } from '../twitch-live.service';
 
 type ContactType = 'email' | 'epic_id' | 'warframe_ign' | 'slap_em_up_uid';
@@ -390,9 +390,11 @@ export class Rewards implements OnInit {
   }
 
   protected async onClaimClick(reward: Reward): Promise<void> {
-    // Not logged in: route to /login so the user can authenticate first
+    // Discord-only rewards need a Discord account to verify guild membership.
     if (!this.isLoggedIn()) {
-      setPostLoginRedirect(this.router.url || '/');
+      const back = this.router.url || '/';
+      if (rewardRequiresDiscordMember(reward) && startDiscordLogin(back)) return;
+      setPostLoginRedirect(back);
       this.router.navigateByUrl('/login');
       return;
     }

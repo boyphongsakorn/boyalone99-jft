@@ -179,9 +179,21 @@
                   <button
                     type="button"
                     class="claim-btn"
+                    [class.claim-btn-discord]="requiresDiscordMember(reward)"
                     (click)="onClaimClick(reward)"
-                    [attr.aria-label]="'เข้าสู่ระบบเพื่อแลก ' + reward.title"
-                  >เข้าสู่ระบบ</button>
+                    [attr.aria-label]="
+                      requiresDiscordMember(reward)
+                        ? 'เข้าสู่ระบบด้วย Discord เพื่อแลก ' + reward.title
+                        : 'เข้าสู่ระบบเพื่อแลก ' + reward.title
+                    "
+                  >
+                    @if (requiresDiscordMember(reward)) {
+                      <span class="discord-mark" aria-hidden="true">D</span>
+                      เข้าสู่ระบบด้วย Discord
+                    } @else {
+                      เข้าสู่ระบบ
+                    }
+                  </button>
                 }
                 @case ('short') {
                   <a

@@ -183,6 +183,21 @@ button {
 .app-dialog-btn-primary { background: var(--ink); color: var(--paper); }
 .app-dialog-btn:hover { background: var(--coral); border-color: var(--coral); color: #fff; }
 
+.claim-btn.claim-btn-discord { background: #5865f2; border-color: #5865f2; color: #fff; gap: 6px; }
+.claim-btn.claim-btn-discord:hover:not(:disabled) { background: #4752c4; border-color: #4752c4; }
+.discord-mark {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 50%;
+  color: #5865f2;
+  display: inline-flex;
+  flex: 0 0 18px;
+  font: 700 0.68rem/1 var(--font-ui);
+  height: 18px;
+  justify-content: center;
+  width: 18px;
+}
+
 @keyframes app-dialog-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes app-dialog-pop { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: none; } }
 
