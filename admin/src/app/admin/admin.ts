@@ -5,7 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { DOCUMENT } from '@angular/common';
 import { environment } from '../../environments/environment';
 
-type AdminTab = 'overview' | 'rewards' | 'users' | 'redemptions' | 'history' | 'settings' | 'sso';
+type AdminTab = 'overview' | 'rewards' | 'users' | 'redemptions' | 'history' | 'events' | 'settings' | 'sso';
 type Toggle = number | boolean;
 type RewardAccent = 'peach' | 'mint' | 'lilac' | 'gold';
 type ContactType = 'email' | 'epic_id' | 'warframe_ign' | 'slap_em_up_uid';
@@ -169,6 +169,7 @@ const TAB_TITLES: Record<AdminTab, string> = {
   users: 'ผู้ใช้',
   redemptions: 'รายการแลก',
   history: 'ประวัติ',
+  events: 'Event Window',
   settings: 'ตั้งค่า',
   sso: 'SSO Allowlist',
 };
@@ -395,6 +396,7 @@ export class Admin implements OnInit {
     { id: 'users', label: 'ผู้ใช้', count: this.users().length },
     { id: 'redemptions', label: 'รายการแลก', count: this.stats().pending },
     { id: 'history', label: 'ประวัติ', count: null },
+    { id: 'events', label: 'Event Window', count: this.eventWindows().length },
     { id: 'settings', label: 'ตั้งค่า', count: null },
     { id: 'sso', label: 'SSO', count: this.ssoClients().length },
   ]);

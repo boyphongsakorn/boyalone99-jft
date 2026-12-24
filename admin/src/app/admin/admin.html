@@ -56,6 +56,13 @@
                   <path d="M12 7.5V12l3 2" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>
               }
+              @case ('events') {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <rect x="3.5" y="5" width="17" height="15" rx="2" />
+                  <path d="M8 3v4M16 3v4M3.5 10h17" stroke-linecap="round" />
+                  <path d="M12 13v3l2 1" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              }
               @case ('settings') {
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
                   <path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke-linecap="round" />
@@ -825,222 +832,6 @@
               </div>
             </section>
 
-            <section class="panel" aria-labelledby="event-window-title">
-              <div class="panel-head">
-                <div>
-                  <h2 id="event-window-title">Event Window <span class="count">{{ formatNumber(eventWindowViews().length) }}</span></h2>
-                  <p class="panel-sub">ตั้งช่วงเวลาอีเวนต์เพื่อเปิดรางวัลที่เลือกให้อัตโนมัติ · แจ้งเตือนเมื่อช่วงเวลาซ้อนทับกัน</p>
-                </div>
-                @if (eventEditingId()) {
-                  <button type="button" class="btn btn-sm" (click)="resetEventWindowForm()">ยกเลิกแก้ไข</button>
-                }
-              </div>
-
-              @if (eventOverlaps().length > 0) {
-                <div class="event-alert" role="alert">
-                  <b>พบช่วงเวลาซ้อนทับ {{ eventOverlaps().length }} คู่</b>
-                  <ul>
-                    @for (pair of eventOverlaps(); track pair.a.id + '-' + pair.b.id) {
-                      <li>
-                        {{ pair.a.name }} ({{ formatDate(pair.a.start) }} – {{ formatDate(pair.a.end) }})
-                        ↔ {{ pair.b.name }} ({{ formatDate(pair.b.start) }} – {{ formatDate(pair.b.end) }})
-                      </li>
-                    }
-                  </ul>
-                </div>
-              }
-
-              <div class="form-grid">
-                <div class="field is-wide">
-                  <label for="event-name">ชื่ออีเวนต์</label>
-                  <input
-                    id="event-name"
-                    autocomplete="off"
-                    maxlength="80"
-                    placeholder="เช่น อีเวนต์เปิดรางวัลพิเศษ"
-                    [ngModel]="eventName()"
-                    (ngModelChange)="eventName.set($event)"
-                  />
-                </div>
-                <div class="field">
-                  <label for="event-start">เริ่ม</label>
-                  <input
-                    id="event-start"
-                    type="datetime-local"
-                    [ngModel]="eventStart()"
-                    (ngModelChange)="eventStart.set($event)"
-                  />
-                </div>
-                <div class="field">
-                  <label for="event-end">สิ้นสุด</label>
-                  <input
-                    id="event-end"
-                    type="datetime-local"
-                    [ngModel]="eventEnd()"
-                    (ngModelChange)="eventEnd.set($event)"
-                  />
-                </div>
-                <div class="field is-wide">
-                  <div class="event-reward-head">
-                    <label for="event-reward">Automation · เปิดรางวัลอัตโนมัติ</label>
-                    <div class="panel-tools">
-                      <button
-                        type="button"
-                        class="btn btn-sm"
-                        (click)="selectAllEventRewards()"
-                        [disabled]="rewards().length === 0 || allEventRewardsSelected()"
-                      >
-                        เลือกทั้งหมด
-                      </button>
-                      @if (eventRewardIds().length > 0) {
-                        <button type="button" class="btn btn-sm" (click)="clearEventRewards()">
-                          ล้างการเลือก
-                        </button>
-                      }
-                    </div>
-                  </div>
-                  <select
-                    id="event-reward"
-                    class="event-reward-select"
-                    multiple
-                    size="5"
-                    aria-describedby="event-reward-hint"
-                    [ngModel]="eventRewardIds()"
-                    (ngModelChange)="setEventRewardIds($event)"
-                  >
-                    @for (reward of rewards(); track reward.id) {
-                      <option [ngValue]="reward.id">
-                        {{ reward.title }} · #{{ reward.id }}{{ reward.enabled ? '' : ' (ปิดอยู่)' }}
-                      </option>
-                    }
-                  </select>
-                  <p id="event-reward-hint" class="hint">
-                    เลือกได้หลายรางวัล (กด Ctrl/Cmd ค้างแล้วคลิก) · ช่วงที่อีเวนต์กำลังทำงาน ระบบจะเปิดรางวัลที่เลือกให้อัตโนมัติ{{ eventRewardIds().length > 0 ? ' · เลือกแล้ว ' + eventRewardIds().length + ' รางวัล' : ' · ไม่ได้เลือก = ไม่เปิดรางวัลอัตโนมัติ' }}
-                  </p>
-                </div>
-              </div>
-
-              @if (draftEventOverlaps().length > 0) {
-                <div class="event-alert mt-12" role="alert">
-                  <b>ช่วงเวลานี้ซ้อนทับกับอีเวนต์ที่มีอยู่</b>
-                  <ul>
-                    @for (row of draftEventOverlaps(); track row.id) {
-                      <li>{{ row.name }} · {{ formatDate(row.start) }} – {{ formatDate(row.end) }}</li>
-                    }
-                  </ul>
-                </div>
-              }
-
-              <div class="toggle-row">
-                <span>
-                  <b>เปิดใช้งานอัตโนมัติ</b>
-                  <small>{{ eventEnabled() ? 'อีเวนต์นี้จะทำงานตามช่วงเวลา' : 'บันทึกไว้แต่ไม่ทำงาน' }}</small>
-                </span>
-                <button
-                  type="button"
-                  class="switch"
-                  role="switch"
-                  [attr.aria-checked]="eventEnabled()"
-                  aria-label="เปิดใช้งานอัตโนมัติของอีเวนต์"
-                  (click)="eventEnabled.set(!eventEnabled())"
-                ></button>
-              </div>
-
-              <div class="form-actions">
-                <button
-                  type="button"
-                  class="btn btn-primary"
-                  (click)="saveEventWindow()"
-                  [disabled]="savingSetting() === 'event-window' || draftEventOverlaps().length > 0"
-                  [attr.aria-busy]="savingSetting() === 'event-window' ? 'true' : null"
-                >
-                  {{
-                    savingSetting() === 'event-window'
-                      ? 'กำลังบันทึก…'
-                      : eventEditingId()
-                        ? 'บันทึกอีเวนต์'
-                        : 'เพิ่มอีเวนต์'
-                  }}
-                </button>
-                @if (eventEditingId()) {
-                  <button type="button" class="btn" (click)="resetEventWindowForm()">ยกเลิก</button>
-                }
-              </div>
-
-              @if (eventWindowViews().length > 0) {
-                <div class="table-scroll mt-12">
-                  <table class="data-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">อีเวนต์</th>
-                        <th scope="col">ช่วงเวลา</th>
-                        <th scope="col">รางวัลอัตโนมัติ</th>
-                        <th scope="col">สถานะ</th>
-                        <th scope="col">เปิด</th>
-                        <th scope="col" class="row-actions">จัดการ</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (row of eventWindowViews(); track row.id) {
-                        <tr>
-                          <td>
-                            <b>{{ row.name }}</b>
-                            @if (row.overlaps.length > 0) {
-                              <span class="sub">ซ้อนทับ: {{ row.overlaps.join(', ') }}</span>
-                            }
-                          </td>
-                          <td>
-                            {{ formatDate(row.start) }}
-                            <span class="sub">ถึง {{ formatDate(row.end) }}</span>
-                          </td>
-                          <td>
-                            @if (row.rewardTitles.length > 0) {
-                              <div class="reward-tags">
-                                @for (title of row.rewardTitles; track title) {
-                                  <span class="badge is-info">{{ title }}</span>
-                                }
-                              </div>
-                            } @else {
-                              —
-                            }
-                          </td>
-                          <td>
-                            <span [class]="'badge ' + eventStatusTone(row.status)">
-                              {{ eventStatusLabel(row.status) }}
-                            </span>
-                          </td>
-                          <td>
-                            <button
-                              type="button"
-                              class="switch"
-                              role="switch"
-                              [attr.aria-checked]="row.enabled"
-                              [attr.aria-label]="'เปิดใช้งานอัตโนมัติ ' + row.name"
-                              [disabled]="isBusy('event-window:' + row.id)"
-                              (click)="toggleEventWindow(row)"
-                            ></button>
-                          </td>
-                          <td>
-                            <div class="row-actions">
-                              <button type="button" class="btn btn-sm" (click)="editEventWindow(row)">แก้ไข</button>
-                              <button
-                                type="button"
-                                class="btn btn-sm btn-danger"
-                                [disabled]="isBusy('event-window:' + row.id)"
-                                (click)="deleteEventWindow(row)"
-                              >
-                                ลบ
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-              }
-            </section>
-
             <section class="panel" aria-labelledby="channel-reward-title">
               <div class="panel-head">
                 <div>
@@ -1257,6 +1048,224 @@
               }
             </section>
           </div>
+        }
+
+        @case ('events') {
+          <section class="panel" aria-labelledby="event-window-title">
+            <div class="panel-head">
+              <div>
+                <h2 id="event-window-title">Event Window <span class="count">{{ formatNumber(eventWindowViews().length) }}</span></h2>
+                <p class="panel-sub">ตั้งช่วงเวลาอีเวนต์เพื่อเปิดรางวัลที่เลือกให้อัตโนมัติ · แจ้งเตือนเมื่อช่วงเวลาซ้อนทับกัน</p>
+              </div>
+              @if (eventEditingId()) {
+                <button type="button" class="btn btn-sm" (click)="resetEventWindowForm()">ยกเลิกแก้ไข</button>
+              }
+            </div>
+
+            @if (eventOverlaps().length > 0) {
+              <div class="event-alert" role="alert">
+                <b>พบช่วงเวลาซ้อนทับ {{ eventOverlaps().length }} คู่</b>
+                <ul>
+                  @for (pair of eventOverlaps(); track pair.a.id + '-' + pair.b.id) {
+                    <li>
+                      {{ pair.a.name }} ({{ formatDate(pair.a.start) }} – {{ formatDate(pair.a.end) }})
+                      ↔ {{ pair.b.name }} ({{ formatDate(pair.b.start) }} – {{ formatDate(pair.b.end) }})
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+
+            <div class="form-grid">
+              <div class="field is-wide">
+                <label for="event-name">ชื่ออีเวนต์</label>
+                <input
+                  id="event-name"
+                  autocomplete="off"
+                  maxlength="80"
+                  placeholder="เช่น อีเวนต์เปิดรางวัลพิเศษ"
+                  [ngModel]="eventName()"
+                  (ngModelChange)="eventName.set($event)"
+                />
+              </div>
+              <div class="field">
+                <label for="event-start">เริ่ม</label>
+                <input
+                  id="event-start"
+                  type="datetime-local"
+                  [ngModel]="eventStart()"
+                  (ngModelChange)="eventStart.set($event)"
+                />
+              </div>
+              <div class="field">
+                <label for="event-end">สิ้นสุด</label>
+                <input
+                  id="event-end"
+                  type="datetime-local"
+                  [ngModel]="eventEnd()"
+                  (ngModelChange)="eventEnd.set($event)"
+                />
+              </div>
+              <div class="field is-wide">
+                <div class="event-reward-head">
+                  <label for="event-reward">Automation · เปิดรางวัลอัตโนมัติ</label>
+                  <div class="panel-tools">
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      (click)="selectAllEventRewards()"
+                      [disabled]="rewards().length === 0 || allEventRewardsSelected()"
+                    >
+                      เลือกทั้งหมด
+                    </button>
+                    @if (eventRewardIds().length > 0) {
+                      <button type="button" class="btn btn-sm" (click)="clearEventRewards()">
+                        ล้างการเลือก
+                      </button>
+                    }
+                  </div>
+                </div>
+                <select
+                  id="event-reward"
+                  class="event-reward-select"
+                  multiple
+                  size="5"
+                  aria-describedby="event-reward-hint"
+                  [ngModel]="eventRewardIds()"
+                  (ngModelChange)="setEventRewardIds($event)"
+                >
+                  @for (reward of rewards(); track reward.id) {
+                    <option [ngValue]="reward.id">
+                      {{ reward.title }} · #{{ reward.id }}{{ reward.enabled ? '' : ' (ปิดอยู่)' }}
+                    </option>
+                  }
+                </select>
+                <p id="event-reward-hint" class="hint">
+                  เลือกได้หลายรางวัล (กด Ctrl/Cmd ค้างแล้วคลิก) · ช่วงที่อีเวนต์กำลังทำงาน ระบบจะเปิดรางวัลที่เลือกให้อัตโนมัติ{{ eventRewardIds().length > 0 ? ' · เลือกแล้ว ' + eventRewardIds().length + ' รางวัล' : ' · ไม่ได้เลือก = ไม่เปิดรางวัลอัตโนมัติ' }}
+                </p>
+              </div>
+            </div>
+
+            @if (draftEventOverlaps().length > 0) {
+              <div class="event-alert mt-12" role="alert">
+                <b>ช่วงเวลานี้ซ้อนทับกับอีเวนต์ที่มีอยู่</b>
+                <ul>
+                  @for (row of draftEventOverlaps(); track row.id) {
+                    <li>{{ row.name }} · {{ formatDate(row.start) }} – {{ formatDate(row.end) }}</li>
+                  }
+                </ul>
+              </div>
+            }
+
+            <div class="toggle-row">
+              <span>
+                <b>เปิดใช้งานอัตโนมัติ</b>
+                <small>{{ eventEnabled() ? 'อีเวนต์นี้จะทำงานตามช่วงเวลา' : 'บันทึกไว้แต่ไม่ทำงาน' }}</small>
+              </span>
+              <button
+                type="button"
+                class="switch"
+                role="switch"
+                [attr.aria-checked]="eventEnabled()"
+                aria-label="เปิดใช้งานอัตโนมัติของอีเวนต์"
+                (click)="eventEnabled.set(!eventEnabled())"
+              ></button>
+            </div>
+
+            <div class="form-actions">
+              <button
+                type="button"
+                class="btn btn-primary"
+                (click)="saveEventWindow()"
+                [disabled]="savingSetting() === 'event-window' || draftEventOverlaps().length > 0"
+                [attr.aria-busy]="savingSetting() === 'event-window' ? 'true' : null"
+              >
+                {{
+                  savingSetting() === 'event-window'
+                    ? 'กำลังบันทึก…'
+                    : eventEditingId()
+                      ? 'บันทึกอีเวนต์'
+                      : 'เพิ่มอีเวนต์'
+                }}
+              </button>
+              @if (eventEditingId()) {
+                <button type="button" class="btn" (click)="resetEventWindowForm()">ยกเลิก</button>
+              }
+            </div>
+
+            @if (eventWindowViews().length > 0) {
+              <div class="table-scroll mt-12">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">อีเวนต์</th>
+                      <th scope="col">ช่วงเวลา</th>
+                      <th scope="col">รางวัลอัตโนมัติ</th>
+                      <th scope="col">สถานะ</th>
+                      <th scope="col">เปิด</th>
+                      <th scope="col" class="row-actions">จัดการ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of eventWindowViews(); track row.id) {
+                      <tr>
+                        <td>
+                          <b>{{ row.name }}</b>
+                          @if (row.overlaps.length > 0) {
+                            <span class="sub">ซ้อนทับ: {{ row.overlaps.join(', ') }}</span>
+                          }
+                        </td>
+                        <td>
+                          {{ formatDate(row.start) }}
+                          <span class="sub">ถึง {{ formatDate(row.end) }}</span>
+                        </td>
+                        <td>
+                          @if (row.rewardTitles.length > 0) {
+                            <div class="reward-tags">
+                              @for (title of row.rewardTitles; track title) {
+                                <span class="badge is-info">{{ title }}</span>
+                              }
+                            </div>
+                          } @else {
+                            —
+                          }
+                        </td>
+                        <td>
+                          <span [class]="'badge ' + eventStatusTone(row.status)">
+                            {{ eventStatusLabel(row.status) }}
+                          </span>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            class="switch"
+                            role="switch"
+                            [attr.aria-checked]="row.enabled"
+                            [attr.aria-label]="'เปิดใช้งานอัตโนมัติ ' + row.name"
+                            [disabled]="isBusy('event-window:' + row.id)"
+                            (click)="toggleEventWindow(row)"
+                          ></button>
+                        </td>
+                        <td>
+                          <div class="row-actions">
+                            <button type="button" class="btn btn-sm" (click)="editEventWindow(row)">แก้ไข</button>
+                            <button
+                              type="button"
+                              class="btn btn-sm btn-danger"
+                              [disabled]="isBusy('event-window:' + row.id)"
+                              (click)="deleteEventWindow(row)"
+                            >
+                              ลบ
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </section>
         }
 
         @case ('sso') {

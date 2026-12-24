@@ -75,4 +75,12 @@ describe('Admin streamer mode', () => {
     expect(admin.form.discount_percent).toBeNull();
     expect(admin.form.discount_cost).toBeNull();
   });
+
+  it('places Event Window in its own navigation tab', async () => {
+    const admin = await createAdmin();
+    const item = admin.navItems().find((nav: { id: string }) => nav.id === 'events');
+    expect(item?.label).toBe('Event Window');
+    admin.tab.set('events');
+    expect(admin.pageTitle()).toBe('Event Window');
+  });
 });
