@@ -367,7 +367,6 @@ export class RewardDetail implements OnInit {
   }
 
   protected isClaimDisabled(reward: Reward): boolean {
-    if (reward.enabled === 0 || reward.enabled === false) return true;
     if (reward.stock <= 0) return true;
     if (!this.isClaimable(reward)) return true;
     if (!this.isLoggedIn()) return false;
@@ -375,7 +374,6 @@ export class RewardDetail implements OnInit {
   }
 
   protected claimLabel(reward: Reward): string {
-    if (reward.enabled === 0 || reward.enabled === false) return 'ปิดให้แลกชั่วคราว';
     if (reward.stock <= 0) return 'ของหมด';
     if (!this.isClaimable(reward)) return 'ยังไม่เปิดให้รับ';
     if (!this.isLoggedIn()) {
@@ -529,10 +527,6 @@ export class RewardDetail implements OnInit {
   }
 
   private async redeem(reward: Reward): Promise<void> {
-    if (reward.enabled === 0 || reward.enabled === false) {
-      this.notice.set('รางวัลนี้ปิดให้แลกชั่วคราว');
-      return;
-    }
     if (!this.isClaimable(reward)) {
       this.notice.set('รางวัลนี้ยังไม่เปิดให้แลก');
       return;

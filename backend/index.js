@@ -409,7 +409,8 @@ app.post('/redeem', async (req, res) => {
     if (reward.length === 0) return res.status(404).json({ error: 'Reward not found' });
     const r = reward[0];
 
-    if (r.enabled === 0) return res.status(400).json({ error: 'Reward is currently disabled' });
+    // `enabled` only controls visibility in the storefront list; hidden
+    // rewards remain redeemable from their detail page when claimable.
     if (r.claimable === 0) return res.status(400).json({ error: 'Reward is not claimable' });
     if (Number(r.stock) <= 0) return res.status(400).json({ error: 'Reward is out of stock' });
     if (r.one_per_user === 1 || r.one_per_user === true) {
