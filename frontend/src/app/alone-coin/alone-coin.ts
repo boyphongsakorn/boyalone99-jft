@@ -67,6 +67,15 @@ interface TwitchSubResponse {
   readonly reason?: string;
 }
 
+/** Flat monthly sub reward: baseAmount wins over legacy tenure-based nextAmount. */
+export function resolveTwitchSubAmount(
+  value: Pick<TwitchSubResponse, 'baseAmount' | 'nextAmount'>,
+): number | null {
+  if (typeof value.baseAmount === 'number') return value.baseAmount;
+  if (typeof value.nextAmount === 'number') return value.nextAmount;
+  return null;
+}
+
 interface BalanceResponse {
   readonly balance?: number;
 }
@@ -443,8 +452,8 @@ export class AloneCoin {
         if (value.subscribeUrl) this.subUrl.set(value.subscribeUrl);
         this.hasSub.set(value.reason === 'twitch_not_linked' ? false : value.subscribed === true);
         if (value.claimed) this.subClaimed.set(true);
-        if (typeof value.baseAmount === 'number') this.subNextAmount.set(value.baseAmount);
-        if (typeof value.nextAmount === 'number') this.subNextAmount.set(value.nextAmount);
+        const nextAmount = resolveTwitchSubAmount(value);
+        if (nextAmount !== null) this.subNextAmount.set(nextAmount);
       }
 
       if (balance.status === 'fulfilled' && typeof balance.value?.balance === 'number') {

@@ -1080,18 +1080,16 @@ app.get('/follow/twitchsub', async (req, res) => {
     );
     const monthsClaimed = Number(monthCount[0]?.n || 0);
     const baseAmount = Number(process.env.TWITCH_SUB_AC || 200);
-    const twitchMonths = await getTwitchTenure(users[0].twitch_id);
-    const effectiveNext = Math.max(monthsClaimed + 1, twitchMonths);
-    const tenureAuto = twitchMonths > 0;
+    // Rewards are flat monthly AC; do not multiply by old tenure data.
     try {
       const data = await twitchHelix('get', '/subscriptions', {
         params: { broadcaster_id: process.env.TWITCH_BROADCASTER_ID, user_id: users[0].twitch_id },
       });
       const sub = (data.data || [])[0] || null;
-      res.json({ subscribed: !!sub, tier: sub?.tier || null, isGift: sub?.is_gift ?? null, claimed: claimedThisMonth, monthKey, monthsClaimed, baseAmount, twitchMonths: twitchMonths || null, tenureSource: twitchMonths > 0 ? 'twitch' : 'streak', tenureAuto, nextAmount: baseAmount * effectiveNext, effectiveTenure: effectiveNext, subscribeUrl: 'https://www.twitch.tv/subs/boyalone99' });
+      res.json({ subscribed: !!sub, tier: sub?.tier || null, isGift: sub?.is_gift ?? null, claimed: claimedThisMonth, monthKey, monthsClaimed, baseAmount, nextAmount: baseAmount, effectiveTenure: 1, subscribeUrl: 'https://www.twitch.tv/subs/boyalone99' });
     } catch (e) {
       if (e.status === 403 || e.response?.status === 403) {
-        return res.json({ subscribed: null, reason: 'missing_scope', claimed: claimedThisMonth, monthKey, monthsClaimed, baseAmount, twitchMonths: twitchMonths || null, tenureSource: twitchMonths > 0 ? 'twitch' : 'streak', tenureAuto, needsTenureInput: false, nextAmount: baseAmount * effectiveNext, effectiveTenure: effectiveNext, subscribeUrl: 'https://www.twitch.tv/subs/boyalone99' });
+        return res.json({ subscribed: null, reason: 'missing_scope', claimed: claimedThisMonth, monthKey, monthsClaimed, baseAmount, needsTenureInput: false, nextAmount: baseAmount, effectiveTenure: 1, subscribeUrl: 'https://www.twitch.tv/subs/boyalone99' });
       }
       throw e;
     }
@@ -1720,12 +1718,6 @@ const ensureTenureTable = () => pool.query(`CREATE TABLE IF NOT EXISTS twitch_su
   cumulative_months INT NOT NULL DEFAULT 1, streak_months INT NULL, tier VARCHAR(10) NULL,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)`).catch(() => {});
 ensureTenureTable();
-const getTwitchTenure = async (twitchId) => {
-  try {
-    const [rows] = await pool.query('SELECT cumulative_months FROM twitch_sub_tenure WHERE twitch_id = ?', [twitchId]);
-    return Number(rows[0]?.cumulative_months || 0);
-  } catch { return 0; }
-};
 const saveTwitchTenure = async ({ twitchId, cumulative, streak, tier }) => {
   try {
     await ensureTenureTable();
