@@ -7,6 +7,11 @@ const otplib = require('otplib');
 const qrcode = require('qrcode');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
+const {
+  buildTwitchSubQuote,
+  getCoveredMonthKeys,
+  getMissingPriorMonthKeys,
+} = require('./twitch-sub');
 
 const app = express();
 app.use(cors());
@@ -1062,8 +1067,8 @@ app.get('/follow/twitchsub', async (req, res) => {
     const monthKey = new Date().toISOString().slice(0, 7); // YYYY-MM
     const monthPlatform = `twitchsub:${monthKey}`;
     const [claimedRows] = await pool.query(
-      'SELECT platform, claimed_at FROM claimed_follows WHERE user_id = ? AND (platform = ? OR platform = ?)',
-      [userId, monthPlatform, 'twitchsub']
+      "SELECT platform, claimed_at FROM claimed_follows WHERE user_id = ? AND platform LIKE 'twitchsub%'",
+      [userId]
     );
     const claimedThisMonth = claimedRows.some((r) => {
       if (r.platform === monthPlatform) return true;
@@ -1074,22 +1079,23 @@ app.get('/follow/twitchsub', async (req, res) => {
       }
       return false;
     });
-    const [monthCount] = await pool.query(
-      "SELECT COUNT(*) AS n FROM claimed_follows WHERE user_id = ? AND platform LIKE 'twitchsub%'",
-      [userId]
-    );
-    const monthsClaimed = Number(monthCount[0]?.n || 0);
+    const coveredKeys = getCoveredMonthKeys(claimedRows);
+    const monthsClaimed = coveredKeys.size;
     const baseAmount = Number(process.env.TWITCH_SUB_AC || 200);
-    // Rewards are flat monthly AC; do not multiply by old tenure data.
+    const flatQuote = buildTwitchSubQuote({ baseAmount, coveredMonths: monthsClaimed, tenureMonths: 0 });
     try {
       const data = await twitchHelix('get', '/subscriptions', {
         params: { broadcaster_id: process.env.TWITCH_BROADCASTER_ID, user_id: users[0].twitch_id },
       });
       const sub = (data.data || [])[0] || null;
-      res.json({ subscribed: !!sub, tier: sub?.tier || null, isGift: sub?.is_gift ?? null, claimed: claimedThisMonth, monthKey, monthsClaimed, baseAmount, nextAmount: baseAmount, effectiveTenure: 1, subscribeUrl: 'https://www.twitch.tv/subs/boyalone99' });
+      const tenureMonths = sub ? await getTwitchTenure(users[0].twitch_id) : 0;
+      const quote = sub
+        ? buildTwitchSubQuote({ baseAmount, coveredMonths: monthsClaimed, tenureMonths })
+        : flatQuote;
+      res.json({ subscribed: !!sub, tier: sub?.tier || null, isGift: sub?.is_gift ?? null, claimed: claimedThisMonth, monthKey, monthsClaimed, baseAmount, pendingMonths: quote.pendingMonths, nextAmount: quote.amount, effectiveTenure: quote.coveredAfterClaim, subscribeUrl: 'https://www.twitch.tv/subs/boyalone99' });
     } catch (e) {
       if (e.status === 403 || e.response?.status === 403) {
-        return res.json({ subscribed: null, reason: 'missing_scope', claimed: claimedThisMonth, monthKey, monthsClaimed, baseAmount, needsTenureInput: false, nextAmount: baseAmount, effectiveTenure: 1, subscribeUrl: 'https://www.twitch.tv/subs/boyalone99' });
+        return res.json({ subscribed: null, reason: 'missing_scope', claimed: claimedThisMonth, monthKey, monthsClaimed, baseAmount, needsTenureInput: false, pendingMonths: flatQuote.pendingMonths, nextAmount: flatQuote.amount, effectiveTenure: flatQuote.coveredAfterClaim, subscribeUrl: 'https://www.twitch.tv/subs/boyalone99' });
       }
       throw e;
     }
@@ -1193,14 +1199,14 @@ app.post('/claim/follow', async (req, res) => {
     // Twitch sub is re-claimable every calendar month while sub is active.
     // Helix /subscriptions exposes no tenure field — tenure comes from the
     // twitch_sub_tenure table (EventSub channel.subscription.message cumulative_months).
-    // Payout = base x max(prior claim streak + 1, twitch tenure).
+    // Each claim pays base x accrued-but-uncovered months (minimum 1).
     const isSubMonth = platform === 'twitchsub';
-    const claimPlatform = isSubMonth ? `twitchsub:${new Date().toISOString().slice(0, 7)}` : platform;
+    const monthKey = new Date().toISOString().slice(0, 7);
+    const claimPlatform = isSubMonth ? `twitchsub:${monthKey}` : platform;
     let amount = amounts[platform];
-    
-    if (isSubMonth) {
-      // No tenure stacking: simply grant base amount
-    }
+    let pendingSubMonths = 1;
+    let coveredSubMonthsAfter = 0;
+    let missingSubMonths = [];
     const [claimed] = await pool.query('SELECT 1 FROM claimed_follows WHERE user_id = ? AND platform = ?', [userId, claimPlatform]);
     if (claimed.length > 0) return res.status(400).json({ error: isSubMonth ? 'Already claimed this month — come back next month' : 'Already claimed' });
     const [uCheck] = await pool.query('SELECT disabled FROM users WHERE id = ?', [userId]);
@@ -1214,6 +1220,25 @@ app.post('/claim/follow', async (req, res) => {
             params: { broadcaster_id: process.env.TWITCH_BROADCASTER_ID, user_id: users[0].twitch_id },
           });
           if (!(data.data || []).length) return res.status(400).json({ error: 'No active Twitch subscription found — subscribe first' });
+          const [coveredRows] = await pool.query(
+            "SELECT platform, claimed_at FROM claimed_follows WHERE user_id = ? AND platform LIKE 'twitchsub%'",
+            [userId]
+          );
+          const coveredKeys = getCoveredMonthKeys(coveredRows);
+          const tenureMonths = await getTwitchTenure(users[0].twitch_id);
+          const quote = buildTwitchSubQuote({
+            baseAmount: amounts.twitchsub,
+            coveredMonths: coveredKeys.size,
+            tenureMonths,
+          });
+          amount = quote.amount;
+          pendingSubMonths = quote.pendingMonths;
+          coveredSubMonthsAfter = quote.coveredAfterClaim;
+          missingSubMonths = getMissingPriorMonthKeys({
+            coveredKeys,
+            count: quote.pendingMonths - 1,
+            currentMonthKey: monthKey,
+          });
         } catch (e) {
           if (e.status === 403 || e.response?.status === 403) {
             return res.status(400).json({ error: 'Broadcaster token missing channel:read:subscriptions — re-auth with sub scope' });
@@ -1263,13 +1288,19 @@ app.post('/claim/follow', async (req, res) => {
     }
     await pool.query('UPDATE users SET alone_coin = alone_coin + ? WHERE id = ?', [amount, userId]);
     await pool.query('INSERT INTO claimed_follows (user_id, platform) VALUES (?, ?)', [userId, claimPlatform]);
-    await pool.query('INSERT INTO coin_history (user_id, amount, reason) VALUES (?, ?, ?)', [userId, amount, `follow ${claimPlatform} +${amount} AC`]);
     if (isSubMonth) {
-      // removed tenure save
+      for (const platformKey of missingSubMonths) {
+        const claimedAt = `${platformKey.slice('twitchsub:'.length)}-15 12:00:00`;
+        await pool.query(
+          'INSERT IGNORE INTO claimed_follows (user_id, platform, claimed_at) VALUES (?, ?, ?)',
+          [userId, platformKey, claimedAt]
+        );
+      }
     }
+    await pool.query('INSERT INTO coin_history (user_id, amount, reason) VALUES (?, ?, ?)', [userId, amount, `follow ${claimPlatform} +${amount} AC`]);
     const [rows] = await pool.query('SELECT alone_coin FROM users WHERE id = ?', [userId]);
     if (isSubMonth) {
-      return res.json({ balance: rows[0]?.alone_coin ?? 0, granted: amount, monthsClaimed: 1, monthKey: claimPlatform.split(':')[1] });
+      return res.json({ balance: rows[0]?.alone_coin ?? 0, granted: amount, monthsClaimed: coveredSubMonthsAfter || pendingSubMonths, monthsGranted: pendingSubMonths, monthKey });
     }
     res.json({ balance: rows[0]?.alone_coin ?? 0 });
   } catch (error) {
@@ -1712,12 +1743,18 @@ app.post('/claim/channel-points', async (req, res) => {
 
 // Twitch sub tenure — Helix GET /subscriptions returns tier/is_gift only, no month
 // count. The month count only arrives via EventSub channel.subscription.message
-// (cumulative_months). We store it here so first claim pays 200 x real months.
+// (cumulative_months). Claims pay base x accrued-but-uncovered months.
 const ensureTenureTable = () => pool.query(`CREATE TABLE IF NOT EXISTS twitch_sub_tenure (
   twitch_id VARCHAR(255) PRIMARY KEY, user_id VARCHAR(255) NULL,
   cumulative_months INT NOT NULL DEFAULT 1, streak_months INT NULL, tier VARCHAR(10) NULL,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)`).catch(() => {});
 ensureTenureTable();
+const getTwitchTenure = async (twitchId) => {
+  try {
+    const [rows] = await pool.query('SELECT cumulative_months FROM twitch_sub_tenure WHERE twitch_id = ?', [twitchId]);
+    return Number(rows[0]?.cumulative_months || 0);
+  } catch { return 0; }
+};
 const saveTwitchTenure = async ({ twitchId, cumulative, streak, tier }) => {
   try {
     await ensureTenureTable();

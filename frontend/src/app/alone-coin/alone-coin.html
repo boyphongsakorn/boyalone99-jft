@@ -58,7 +58,7 @@
         <span [style.width.%]="(oneTimeDone() / oneTimeTotal) * 100"></span>
       </div>
       <p class="progress-note">
-        ภารกิจครั้งเดียวรวม 450 AC · Sub เพิ่ม {{ subNextAmount() }} AC ทุกเดือน · Channel Points แลกได้ไม่จำกัด
+        ภารกิจครั้งเดียวรวม 450 AC · Sub เพิ่ม {{ subBaseAmount() }} AC ทุกเดือน · Channel Points แลกได้ไม่จำกัด
       </p>
     </section>
 
@@ -321,7 +321,10 @@
         <div class="task-main">
           <div class="task-heading">
             <h3>สมัครสมาชิก Twitch</h3>
-            <span class="task-reward">+{{ subNextAmount() }} <small>AC / เดือน</small></span>
+            <span class="task-reward">
+              +{{ subNextAmount() }}
+              <small>AC{{ subPendingMonths() > 1 ? ' (' + subPendingMonths() + ' เดือน)' : ' / เดือน' }}</small>
+            </span>
           </div>
           <p class="task-req">ซับช่องด้วย Twitch Prime หรือบัตรเครดิต · รับเหรียญทุกเดือน</p>
 
@@ -331,8 +334,7 @@
               <path d="M12 8.1v.2M12 11v5.2" stroke-linecap="round" />
             </svg>
             <span>
-              รับ AC ได้เฉพาะเดือนปัจจุบัน · Twitch ไม่มีฟังก์ชันให้ตรวจจำนวนเดือนที่สมัครต่อเนื่อง
-              ระบบจึงนับเฉพาะเดือนนี้ ไม่ย้อนหลัง
+              รับ AC ได้ทุกเดือน · เดือนที่ยังไม่ได้กดรับจะสะสมไว้ให้กดรับรวมในครั้งถัดไป
             </span>
           </p>
 

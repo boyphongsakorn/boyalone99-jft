@@ -61,18 +61,19 @@ interface TwitchSubResponse {
   readonly claimed?: boolean;
   readonly monthsClaimed?: number;
   readonly baseAmount?: number;
+  readonly pendingMonths?: number;
   readonly tenureAuto?: boolean;
   readonly effectiveTenure?: number;
   readonly nextAmount?: number;
   readonly reason?: string;
 }
 
-/** Flat monthly sub reward: baseAmount wins over legacy tenure-based nextAmount. */
+/** nextAmount includes any catch-up months; baseAmount is the fallback. */
 export function resolveTwitchSubAmount(
   value: Pick<TwitchSubResponse, 'baseAmount' | 'nextAmount'>,
 ): number | null {
-  if (typeof value.baseAmount === 'number') return value.baseAmount;
   if (typeof value.nextAmount === 'number') return value.nextAmount;
+  if (typeof value.baseAmount === 'number') return value.baseAmount;
   return null;
 }
 
@@ -121,6 +122,8 @@ export class AloneCoin {
   protected readonly hasSub = signal<boolean | null>(null);
   protected readonly subClaimed = signal(false);
   protected readonly subUrl = signal('https://www.twitch.tv/subs/boyalone99');
+  protected readonly subBaseAmount = signal(200);
+  protected readonly subPendingMonths = signal(1);
   protected readonly subNextAmount = signal(200);
   protected readonly channelPending = signal(0);
   protected readonly channelRedeemable = signal(false);
@@ -337,7 +340,11 @@ export class AloneCoin {
       else if (platform === 'youtube') this.youtubeClaimed.set(true);
       else if (platform === 'booster') this.boosterClaimed.set(true);
       else if (platform === 'lfg') this.lfgClaimed.set(true);
-      else this.subClaimed.set(true);
+      else {
+        this.subClaimed.set(true);
+        this.subPendingMonths.set(1);
+        this.subNextAmount.set(this.subBaseAmount());
+      }
 
       this.setMessage(
         platform,
@@ -452,6 +459,10 @@ export class AloneCoin {
         if (value.subscribeUrl) this.subUrl.set(value.subscribeUrl);
         this.hasSub.set(value.reason === 'twitch_not_linked' ? false : value.subscribed === true);
         if (value.claimed) this.subClaimed.set(true);
+        if (typeof value.baseAmount === 'number') this.subBaseAmount.set(value.baseAmount);
+        if (typeof value.pendingMonths === 'number' && value.pendingMonths >= 1) {
+          this.subPendingMonths.set(value.pendingMonths);
+        }
         const nextAmount = resolveTwitchSubAmount(value);
         if (nextAmount !== null) this.subNextAmount.set(nextAmount);
       }
