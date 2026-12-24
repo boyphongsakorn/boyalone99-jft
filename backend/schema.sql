@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS rewards (
     sort_order INT NOT NULL DEFAULT 0,
     pre_claim_alert_enabled TINYINT(1) NOT NULL DEFAULT 0,
     pre_claim_alert_message TEXT NULL,
+    require_discord_member TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 ALTER TABLE rewards ADD COLUMN IF NOT EXISTS enabled TINYINT(1) NOT NULL DEFAULT 1;
@@ -49,6 +50,7 @@ ALTER TABLE rewards ADD COLUMN IF NOT EXISTS one_per_user TINYINT(1) NOT NULL DE
 ALTER TABLE rewards ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0;
 ALTER TABLE rewards ADD COLUMN IF NOT EXISTS pre_claim_alert_enabled TINYINT(1) NOT NULL DEFAULT 0;
 ALTER TABLE rewards ADD COLUMN IF NOT EXISTS pre_claim_alert_message TEXT NULL;
+ALTER TABLE rewards ADD COLUMN IF NOT EXISTS require_discord_member TINYINT(1) NOT NULL DEFAULT 0;
 
 -- Redemption History Table
 CREATE TABLE IF NOT EXISTS redemption_history (

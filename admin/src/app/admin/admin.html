@@ -1520,6 +1520,20 @@
     </div>
     <div class="toggle-row">
       <span>
+        <b>ต้องเป็นสมาชิก Discord</b>
+        <small>{{ form.require_discord_member ? 'เฉพาะสมาชิก Discord เซิร์ฟเวอร์ BoyAlone99' : 'ไม่จำกัดเฉพาะสมาชิก Discord' }}</small>
+      </span>
+      <button
+        type="button"
+        class="switch"
+        role="switch"
+        [attr.aria-checked]="!!form.require_discord_member"
+        aria-label="ต้องเป็นสมาชิก Discord เพื่อแลกรางวัลนี้"
+        (click)="toggleForm('require_discord_member')"
+      ></button>
+    </div>
+    <div class="toggle-row">
+      <span>
         <b>แสดงแจ้งเตือนก่อนแลกรางวัลนี้</b>
         <small>{{ form.pre_claim_alert_enabled ? 'แสดงกล่องแจ้งเตือนก่อนปุ่มแลก' : 'ไม่แสดงแจ้งเตือน' }}</small>
       </span>

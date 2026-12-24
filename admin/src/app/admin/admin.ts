@@ -28,6 +28,7 @@ interface AdminReward {
   contact_type?: ContactType | null;
   pre_claim_alert_enabled?: Toggle;
   pre_claim_alert_message?: string | null;
+  require_discord_member?: Toggle;
 }
 
 interface AdminUser {
@@ -596,7 +597,7 @@ export class Admin implements OnInit {
   }
 
   protected toggleForm(
-    field: 'enabled' | 'claimable' | 'one_per_user' | 'pre_claim_alert_enabled',
+    field: 'enabled' | 'claimable' | 'one_per_user' | 'pre_claim_alert_enabled' | 'require_discord_member',
   ): void {
     this.form[field] = this.form[field] ? 0 : 1;
   }
@@ -733,7 +734,7 @@ export class Admin implements OnInit {
 
   protected async toggleReward(
     reward: AdminReward,
-    field: 'enabled' | 'claimable' | 'one_per_user' | 'pre_claim_alert_enabled',
+    field: 'enabled' | 'claimable' | 'one_per_user' | 'pre_claim_alert_enabled' | 'require_discord_member',
   ): Promise<void> {
     if (reward.id === undefined) return;
     const key = `reward:${reward.id}:${field}`;
@@ -1700,6 +1701,7 @@ export class Admin implements OnInit {
       contact_type: null,
       pre_claim_alert_enabled: 0,
       pre_claim_alert_message: '',
+      require_discord_member: 0,
     };
   }
 

@@ -20,7 +20,13 @@ import { Meta, Title } from '@angular/platform-browser';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { Reward, effectiveRewardCost, rewardDiscountCost } from './reward-data';
+import {
+  DISCORD_INVITE_URL,
+  Reward,
+  effectiveRewardCost,
+  rewardDiscountCost,
+  rewardRequiresDiscordMember,
+} from './reward-data';
 import { SiteHeader } from '../site-header/site-header';
 import { ClaimAlert } from '../claim-alert/claim-alert';
 import { clearLocalAuth, setPostLoginRedirect } from '../auth-session';
@@ -108,7 +114,10 @@ export class RewardDetail implements OnInit {
   protected readonly notice = signal<string | null>(null);
   protected readonly copied = signal(false);
   protected readonly canNativeShare = signal(false);
+  protected readonly discordMember = signal<boolean | null>(null);
+  protected readonly discordInviteUrl = DISCORD_INVITE_URL;
   protected readonly contactPrompt = signal<{ rewardTitle: string; type: ContactType } | null>(null);
+  protected readonly discordPrompt = signal<{ rewardTitle: string } | null>(null);
   protected readonly claimConfirm = signal<{ reward: Reward; message: string } | null>(null);
 
   protected readonly shareUrl = computed(() => {
@@ -146,9 +155,10 @@ export class RewardDetail implements OnInit {
     effect((onCleanup) => {
       if (!this.isBrowser) return;
       const prompt = this.contactPrompt();
+      const discordPrompt = this.discordPrompt();
       const confirm = this.claimConfirm();
-      this.document.body.style.overflow = prompt || confirm ? 'hidden' : '';
-      if (prompt) {
+      this.document.body.style.overflow = prompt || discordPrompt || confirm ? 'hidden' : '';
+      if (prompt || discordPrompt) {
         window.setTimeout(() => this.modalClose()?.nativeElement.focus(), 0);
       }
       onCleanup(() => {
@@ -252,7 +262,30 @@ export class RewardDetail implements OnInit {
       this.fetchBalance(user.id),
       this.fetchRedemptions(user.id),
       this.fetchProfile(user.id),
+      this.fetchDiscordMembership(user.id),
     ]);
+  }
+
+  private async fetchDiscordMembership(
+    userId: string | number,
+    force = false,
+  ): Promise<boolean | null> {
+    if (!force) {
+      const cached = this.discordMember();
+      if (cached !== null) return cached;
+    }
+    try {
+      const res = await firstValueFrom(
+        this.http.get<{ inGuild?: boolean }>(
+          `${environment.apiUrl}/discord/membership?userId=${encodeURIComponent(String(userId))}`,
+        ),
+      );
+      const member = res?.inGuild === true;
+      this.discordMember.set(member);
+      return member;
+    } catch {
+      return null;
+    }
   }
 
   private async fetchSettings(): Promise<void> {
@@ -389,6 +422,18 @@ export class RewardDetail implements OnInit {
     return this.needsSlapEmUp(reward) && this.isLoggedIn() && !this.profileSlapEmUpUid();
   }
 
+  protected requiresDiscordMember(reward: Reward): boolean {
+    return rewardRequiresDiscordMember(reward);
+  }
+
+  protected missingDiscordMember(reward: Reward): boolean {
+    return (
+      this.requiresDiscordMember(reward) &&
+      this.isLoggedIn() &&
+      this.discordMember() === false
+    );
+  }
+
   protected contactLabel(type: ContactType): string {
     if (type === 'email') return 'Email';
     if (type === 'epic_id') return 'Epic Games ID';
@@ -420,6 +465,14 @@ export class RewardDetail implements OnInit {
       }
       await this.router.navigateByUrl('/login');
       return;
+    }
+    if (rewardRequiresDiscordMember(reward)) {
+      const user = this.readUser();
+      const member = user?.id ? await this.fetchDiscordMembership(user.id, true) : null;
+      if (member === false) {
+        this.openDiscordPrompt(reward.title);
+        return;
+      }
     }
     const confirmMessage = await this.claimConfirmMessage(reward);
     if (confirmMessage) {
@@ -462,6 +515,10 @@ export class RewardDetail implements OnInit {
   protected onEscape(): void {
     if (this.claimConfirm()) {
       this.cancelClaim();
+      return;
+    }
+    if (this.discordPrompt()) {
+      this.closeDiscordPrompt();
       return;
     }
     this.closeContactPrompt();
@@ -569,6 +626,19 @@ export class RewardDetail implements OnInit {
   protected gotoProfile(): void {
     this.contactPrompt.set(null);
     void this.router.navigateByUrl('/profile');
+  }
+
+  private openDiscordPrompt(rewardTitle: string): void {
+    if (this.isBrowser) {
+      this.lastFocused = this.document.activeElement as HTMLElement | null;
+    }
+    this.discordPrompt.set({ rewardTitle });
+  }
+
+  protected closeDiscordPrompt(): void {
+    if (!this.discordPrompt()) return;
+    this.discordPrompt.set(null);
+    this.lastFocused?.focus();
   }
 
   protected async copyShareLink(): Promise<void> {

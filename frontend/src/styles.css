@@ -167,14 +167,18 @@ button {
 .app-dialog-copy { color: var(--muted); font-size: 0.84rem; line-height: 1.65; margin: 0 0 20px; }
 .app-dialog-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
 .app-dialog-btn {
+  align-items: center;
   background: transparent;
   border: 1px solid var(--ink);
   border-radius: 999px;
   color: var(--ink);
   cursor: pointer;
+  display: inline-flex;
   font: 500 0.8rem var(--font-ui);
+  justify-content: center;
   min-height: 44px;
   padding: 0 18px;
+  text-decoration: none;
 }
 .app-dialog-btn-primary { background: var(--ink); color: var(--paper); }
 .app-dialog-btn:hover { background: var(--coral); border-color: var(--coral); color: #fff; }

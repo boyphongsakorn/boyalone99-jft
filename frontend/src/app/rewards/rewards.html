@@ -1,7 +1,7 @@
-<a class="skip-link" href="#main-content" [attr.inert]="contactPrompt() ? '' : null">ข้ามไปยังของรางวัล</a>
-<app-site-header [isLoggedIn]="isLoggedIn()" (logout)="logout()" [attr.inert]="contactPrompt() ? '' : null" />
+<a class="skip-link" href="#main-content" [attr.inert]="contactPrompt() || discordPrompt() ? '' : null">ข้ามไปยังของรางวัล</a>
+<app-site-header [isLoggedIn]="isLoggedIn()" (logout)="logout()" [attr.inert]="contactPrompt() || discordPrompt() ? '' : null" />
 
-<main class="rewards-page" id="main-content" [attr.inert]="contactPrompt() ? '' : null">
+<main class="rewards-page" id="main-content" [attr.inert]="contactPrompt() || discordPrompt() ? '' : null">
   <section class="page-head" aria-labelledby="rewards-title">
     <div class="page-head-copy">
       <p class="eyebrow">BoyAlone99 Community</p>
@@ -135,6 +135,16 @@
             <p class="card-desc">{{ reward.description }}</p>
 
             <div class="card-tags">
+              @if (missingDiscordMember(reward)) {
+                <a
+                  class="tag tag-warn"
+                  [href]="discordInviteUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >ต้องเป็นสมาชิก Discord</a>
+              } @else if (requiresDiscordMember(reward)) {
+                <span class="tag">เฉพาะสมาชิก Discord</span>
+              }
               @if (missingEmail(reward)) {
                 <a class="tag tag-warn" routerLink="/profile">ต้องเพิ่มอีเมล</a>
               } @else if (missingEpic(reward)) {
@@ -240,6 +250,42 @@
       <div class="app-dialog-actions">
         <button type="button" class="app-dialog-btn app-dialog-btn-primary" (click)="gotoProfile()">ไปหน้าโปรไฟล์ ↗</button>
         <button type="button" class="app-dialog-btn" (click)="closeContactPrompt()">ปิด</button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (discordPrompt(); as prompt) {
+  <div class="app-dialog-backdrop" (click)="closeDiscordPrompt()">
+    <div
+      class="app-dialog-card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="discord-modal-title"
+      aria-describedby="discord-modal-copy"
+      (click)="$event.stopPropagation()"
+    >
+      <button
+        #modalClose
+        type="button"
+        class="app-dialog-close"
+        (click)="closeDiscordPrompt()"
+        aria-label="ปิดหน้าต่าง"
+      >✕</button>
+      <span class="app-dialog-icon" aria-hidden="true">!</span>
+      <h2 id="discord-modal-title">ต้องเป็นสมาชิก Discord</h2>
+      <p class="app-dialog-reward">{{ prompt.rewardTitle }}</p>
+      <p class="app-dialog-copy" id="discord-modal-copy">
+        รางวัลนี้แลกได้เฉพาะสมาชิก Discord เซิร์ฟเวอร์ BoyAlone99 — เข้าร่วมเซิร์ฟเวอร์ก่อนแลกรับ
+      </p>
+      <div class="app-dialog-actions">
+        <a
+          class="app-dialog-btn app-dialog-btn-primary"
+          [href]="discordInviteUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+        >เข้าร่วม Discord ↗</a>
+        <button type="button" class="app-dialog-btn" (click)="closeDiscordPrompt()">ปิด</button>
       </div>
     </div>
   </div>

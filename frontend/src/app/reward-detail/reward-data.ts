@@ -19,6 +19,16 @@ export interface Reward {
   readonly contact_type?: 'email' | 'epic_id' | 'warframe_ign' | 'slap_em_up_uid' | null;
   readonly pre_claim_alert_enabled?: number | boolean;
   readonly pre_claim_alert_message?: string | null;
+  readonly require_discord_member?: number | boolean;
+}
+
+export const DISCORD_INVITE_URL = 'https://discord.gg/bJzpRzYnR4';
+
+/** True when claiming this reward requires membership in the Discord server. */
+export function rewardRequiresDiscordMember(
+  reward: Pick<Reward, 'require_discord_member'>,
+): boolean {
+  return reward.require_discord_member === 1 || reward.require_discord_member === true;
 }
 
 /** Promo price when valid (integer >= 0 and below full cost), else null. */

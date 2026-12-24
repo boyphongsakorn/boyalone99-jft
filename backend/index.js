@@ -12,6 +12,10 @@ const {
   getCoveredMonthKeys,
   getMissingPriorMonthKeys,
 } = require('./twitch-sub');
+const {
+  REWARD_DISCORD_GUILD_ID,
+  isDiscordGuildMember,
+} = require('./discord-guild');
 
 const app = express();
 app.use(cors());
@@ -127,6 +131,7 @@ function effectiveRewardCost(reward) {
     await backfill("ALTER TABLE rewards ADD COLUMN sort_order INT NOT NULL DEFAULT 0");
     await backfill("ALTER TABLE rewards ADD COLUMN pre_claim_alert_enabled TINYINT(1) NOT NULL DEFAULT 0");
     await backfill("ALTER TABLE rewards ADD COLUMN pre_claim_alert_message TEXT NULL");
+    await backfill("ALTER TABLE rewards ADD COLUMN require_discord_member TINYINT(1) NOT NULL DEFAULT 0");
     await backfill("ALTER TABLE redemption_history ADD COLUMN cost_paid INT NULL");
     await backfill("ALTER TABLE users ADD COLUMN warframe_ign VARCHAR(255) NULL");
     await backfill("ALTER TABLE users ADD COLUMN slap_em_up_uid VARCHAR(255) NULL");
@@ -418,6 +423,19 @@ app.post('/redeem', async (req, res) => {
     if (user[0].disabled) return res.status(403).json({ error: 'Your account is currently disabled' });
     if (user[0].alone_coin < cost) return res.status(400).json({ error: 'Insufficient Alone Coin' });
 
+    if (r.require_discord_member === 1 || r.require_discord_member === true) {
+      try {
+        const inGuild = await isDiscordGuildMember(userId);
+        if (!inGuild) return res.status(400).json({ error: 'Join Discord server first' });
+      } catch (error) {
+        console.error('Discord Membership Check Error:', error.response?.data || error.message);
+        const message = error.code === 'DISCORD_NOT_CONFIGURED'
+          ? 'DISCORD_BOT_TOKEN not configured'
+          : 'Failed to check Discord membership';
+        return res.status(500).json({ error: message });
+      }
+    }
+
     await pool.query('UPDATE users SET alone_coin = alone_coin - ? WHERE id = ?', [cost, userId]);
     const [result] = await pool.query(
       'INSERT INTO redemption_history (user_id, reward_id, status, cost_paid) VALUES (?, ?, ?, ?)',
@@ -528,7 +546,7 @@ app.post('/admin/users/:id/coins', checkAdminAuth, async (req, res) => {
 // Create reward
 app.post('/admin/rewards', checkAdminAuth, async (req, res) => {
   try {
-    const { title, description, cost, accent, icon, stock, enabled, claimable, one_per_user, contact_type, pre_claim_alert_enabled, pre_claim_alert_message } = req.body;
+    const { title, description, cost, accent, icon, stock, enabled, claimable, one_per_user, contact_type, pre_claim_alert_enabled, pre_claim_alert_message, require_discord_member } = req.body;
     if (!title || cost === undefined) return res.status(400).json({ error: 'title and cost required' });
     const fullCost = Number(cost);
     if (!Number.isInteger(fullCost) || fullCost < 0) return res.status(400).json({ error: 'cost must be a non-negative integer' });
@@ -536,8 +554,8 @@ app.post('/admin/rewards', checkAdminAuth, async (req, res) => {
     if (discount.error) return res.status(400).json({ error: discount.error });
     const [maxRow] = await pool.query('SELECT COALESCE(MAX(sort_order), -1) + 1 AS nextOrder FROM rewards');
     const [result] = await pool.query(
-      'INSERT INTO rewards (title, description, cost, discount_cost, discount_percent, accent, icon, stock, enabled, claimable, one_per_user, sort_order, contact_type, pre_claim_alert_enabled, pre_claim_alert_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [title, description || '', fullCost, discount.discount_cost, discount.discount_percent, accent || 'peach', icon || '✦', Number(stock) || 0, enabled === false || enabled === 0 || enabled === '0' ? 0 : 1, claimable === false || claimable === 0 || claimable === '0' ? 0 : 1, one_per_user === false || one_per_user === 0 || one_per_user === '0' ? 0 : 1, Number(maxRow[0]?.nextOrder ?? 0), contact_type || null, pre_claim_alert_enabled === true || pre_claim_alert_enabled === 1 || pre_claim_alert_enabled === '1' ? 1 : 0, pre_claim_alert_message || null]
+      'INSERT INTO rewards (title, description, cost, discount_cost, discount_percent, accent, icon, stock, enabled, claimable, one_per_user, sort_order, contact_type, pre_claim_alert_enabled, pre_claim_alert_message, require_discord_member) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [title, description || '', fullCost, discount.discount_cost, discount.discount_percent, accent || 'peach', icon || '✦', Number(stock) || 0, enabled === false || enabled === 0 || enabled === '0' ? 0 : 1, claimable === false || claimable === 0 || claimable === '0' ? 0 : 1, one_per_user === false || one_per_user === 0 || one_per_user === '0' ? 0 : 1, Number(maxRow[0]?.nextOrder ?? 0), contact_type || null, pre_claim_alert_enabled === true || pre_claim_alert_enabled === 1 || pre_claim_alert_enabled === '1' ? 1 : 0, pre_claim_alert_message || null, require_discord_member === true || require_discord_member === 1 || require_discord_member === '1' ? 1 : 0]
     );
     const [rows] = await pool.query('SELECT *, (enabled <> 0) AS enabled, (claimable <> 0) AS claimable, (one_per_user <> 0) AS one_per_user FROM rewards WHERE id = ?', [result.insertId]);
     res.status(201).json(rows[0]);
@@ -584,14 +602,14 @@ app.put('/admin/rewards/:id', checkAdminAuth, async (req, res) => {
     const { id } = req.params;
     // Guard: if id is not numeric, this route was hit by mistake (e.g. /reorder defined after)
     if (!/^\d+$/.test(String(id))) return res.status(404).json({ error: 'Reward not found' });
-    const { title, description, cost, accent, icon, stock, enabled, claimable, one_per_user, contact_type, pre_claim_alert_enabled, pre_claim_alert_message } = req.body;
+    const { title, description, cost, accent, icon, stock, enabled, claimable, one_per_user, contact_type, pre_claim_alert_enabled, pre_claim_alert_message, require_discord_member } = req.body;
     const fullCost = Number(cost);
     if (!Number.isInteger(fullCost) || fullCost < 0) return res.status(400).json({ error: 'cost must be a non-negative integer' });
     const discount = normalizeDiscountPricing(fullCost, req.body.discount_cost, req.body.discount_percent);
     if (discount.error) return res.status(400).json({ error: discount.error });
     await pool.query(
-      'UPDATE rewards SET title = ?, description = ?, cost = ?, discount_cost = ?, discount_percent = ?, accent = ?, icon = ?, stock = ?, enabled = ?, claimable = ?, one_per_user = ?, contact_type = ?, pre_claim_alert_enabled = ?, pre_claim_alert_message = ? WHERE id = ?',
-      [title, description || '', fullCost, discount.discount_cost, discount.discount_percent, accent || 'peach', icon || '✦', Number(stock) || 0, enabled === false || enabled === 0 || enabled === '0' ? 0 : 1, claimable === false || claimable === 0 || claimable === '0' ? 0 : 1, one_per_user === false || one_per_user === 0 || one_per_user === '0' ? 0 : 1, contact_type || null, pre_claim_alert_enabled === true || pre_claim_alert_enabled === 1 || pre_claim_alert_enabled === '1' ? 1 : 0, pre_claim_alert_message || null, id]
+      'UPDATE rewards SET title = ?, description = ?, cost = ?, discount_cost = ?, discount_percent = ?, accent = ?, icon = ?, stock = ?, enabled = ?, claimable = ?, one_per_user = ?, contact_type = ?, pre_claim_alert_enabled = ?, pre_claim_alert_message = ?, require_discord_member = ? WHERE id = ?',
+      [title, description || '', fullCost, discount.discount_cost, discount.discount_percent, accent || 'peach', icon || '✦', Number(stock) || 0, enabled === false || enabled === 0 || enabled === '0' ? 0 : 1, claimable === false || claimable === 0 || claimable === '0' ? 0 : 1, one_per_user === false || one_per_user === 0 || one_per_user === '0' ? 0 : 1, contact_type || null, pre_claim_alert_enabled === true || pre_claim_alert_enabled === 1 || pre_claim_alert_enabled === '1' ? 1 : 0, pre_claim_alert_message || null, require_discord_member === true || require_discord_member === 1 || require_discord_member === '1' ? 1 : 0, id]
     );
     const [rows] = await pool.query('SELECT *, (enabled <> 0) AS enabled, (claimable <> 0) AS claimable, (one_per_user <> 0) AS one_per_user FROM rewards WHERE id = ?', [id]);
     if (rows.length === 0) return res.status(404).json({ error: 'Reward not found' });
@@ -1183,6 +1201,23 @@ app.get('/discord/roles', async (req, res) => {
   } catch (error) {
     console.error('Discord Roles Error:', error.response?.data || error.message);
     res.status(500).json({ error: 'Failed to check Discord roles' });
+  }
+});
+
+// Check membership in the Discord guild required by some rewards.
+// GET /discord/membership?userId=<user id>
+app.get('/discord/membership', async (req, res) => {
+  try {
+    const userId = req.query.userId ? String(req.query.userId) : null;
+    if (!userId) return res.status(400).json({ error: 'Missing userId' });
+    const inGuild = await isDiscordGuildMember(userId);
+    res.json({ inGuild, guildId: REWARD_DISCORD_GUILD_ID });
+  } catch (error) {
+    console.error('Discord Membership Error:', error.response?.data || error.message);
+    const message = error.code === 'DISCORD_NOT_CONFIGURED'
+      ? 'DISCORD_BOT_TOKEN not configured'
+      : 'Failed to check Discord membership';
+    res.status(500).json({ error: message });
   }
 });
 
