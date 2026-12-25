@@ -39,7 +39,6 @@ export class History implements OnInit {
     'shipped': 'จัดส่งแล้ว',
     'delivered': 'ได้รับแล้ว',
     'cancelled': 'ยกเลิกแล้ว',
-    'rolled_back': 'ย้อนรายการแล้ว',
     'failed': 'ล้มเหลว',
   };
 
@@ -73,7 +72,9 @@ export class History implements OnInit {
       ]);
       this.coins.set(Array.isArray(c) ? c : []);
       const redeems = Array.isArray(r) ? r : [];
-      this.redeems.set(redeems.filter((row) => row.status !== 'rolled_back'));
+      this.redeems.set(
+        redeems.filter((row) => (row.status || '').toLowerCase() !== 'rolled_back'),
+      );
     } catch {
       this.notice.set('โหลดประวัติไม่สำเร็จ ลองรีเฟรชอีกครั้ง');
     } finally {

@@ -32,7 +32,6 @@ export class RewardsProgress implements OnInit {
     'shipped': 'จัดส่งแล้ว',
     'delivered': 'ได้รับแล้ว',
     'cancelled': 'ยกเลิกแล้ว',
-    'rolled_back': 'ย้อนรายการแล้ว',
     'failed': 'ล้มเหลว',
   };
 
@@ -63,7 +62,9 @@ export class RewardsProgress implements OnInit {
       if (liveResult.status === 'fulfilled') this.isLive.set(liveResult.value);
       if (redemptionsResult.status === 'fulfilled') {
         const rows = Array.isArray(redemptionsResult.value) ? redemptionsResult.value : [];
-        this.processes.set(rows.filter((row) => row.status !== 'rolled_back'));
+        this.processes.set(
+          rows.filter((row) => (row.status || '').toLowerCase() !== 'rolled_back'),
+        );
       } else {
         this.notice.set('โหลดความคืบหน้าไม่สำเร็จ ลองอีกครั้ง');
       }
