@@ -259,10 +259,29 @@
       <h2 id="contact-modal-title">ต้องใช้ {{ contactLabel(prompt.type) }}</h2>
       <p class="app-dialog-reward">{{ prompt.rewardTitle }}</p>
       <p class="app-dialog-copy" id="contact-modal-copy">{{ contactAdvice(prompt.type) }}</p>
-      <div class="app-dialog-actions">
-        <button type="button" class="app-dialog-btn app-dialog-btn-primary" (click)="gotoProfile()">ไปหน้าโปรไฟล์ ↗</button>
-        <button type="button" class="app-dialog-btn" (click)="closeContactPrompt()">ปิด</button>
-      </div>
+      <form class="app-dialog-form" (ngSubmit)="saveContactAndClaim()">
+        <label class="app-dialog-label" for="contact-modal-input">{{ contactLabel(prompt.type) }}</label>
+        <input
+          id="contact-modal-input"
+          class="app-dialog-input"
+          [type]="contactInputType(prompt.type)"
+          [ngModel]="contactValue()"
+          (ngModelChange)="contactValue.set($event)"
+          [placeholder]="contactPlaceholder(prompt.type)"
+          [disabled]="contactSaving()"
+          autocomplete="off"
+          required
+        />
+        @if (contactError(); as error) {
+          <p class="app-dialog-error" role="alert">{{ error }}</p>
+        }
+        <div class="app-dialog-actions">
+          <button type="submit" class="app-dialog-btn app-dialog-btn-primary" [disabled]="contactSaving()">
+            {{ contactSaving() ? 'กำลังบันทึก…' : 'แลกรับ' }}
+          </button>
+          <button type="button" class="app-dialog-btn" (click)="closeContactPrompt()" [disabled]="contactSaving()">ยกเลิก</button>
+        </div>
+      </form>
     </div>
   </div>
 }

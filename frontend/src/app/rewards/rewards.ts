@@ -64,7 +64,14 @@ export class Rewards implements OnInit {
   protected readonly claimedIds = signal<ReadonlySet<number>>(new Set());
   protected readonly discordMember = signal<boolean | null>(null);
   protected readonly discordInviteUrl = DISCORD_INVITE_URL;
-  protected readonly contactPrompt = signal<{ rewardTitle: string; type: ContactType } | null>(null);
+  protected readonly contactPrompt = signal<{
+    reward: Reward;
+    rewardTitle: string;
+    type: ContactType;
+  } | null>(null);
+  protected readonly contactValue = signal('');
+  protected readonly contactSaving = signal(false);
+  protected readonly contactError = signal<string | null>(null);
   protected readonly discordPrompt = signal<{ rewardTitle: string } | null>(null);
   protected readonly claimConfirm = signal<{ reward: Reward; message: string } | null>(null);
 
@@ -370,15 +377,26 @@ export class Rewards implements OnInit {
 
   protected contactAdvice(type: ContactType): string {
     if (type === 'email') {
-      return 'รางวัลนี้จะส่งผ่าน Email — กรุณาเพิ่ม Email ในโปรไฟล์ก่อนแลกรับ';
+      return 'รางวัลนี้จะส่งผ่าน Email — กรอกอีเมลด้านล่างแล้วกดแลกเลย';
     }
     if (type === 'epic_id') {
-      return 'รางวัลนี้จะส่งผ่าน Epic Games — กรุณาเพิ่ม Epic ID และแอด BoyAlone99 เป็นเพื่อนล่วงหน้า 3 วัน';
+      return 'รางวัลนี้จะส่งผ่าน Epic Games — กรอก Epic ID ด้านล่างแล้วกดแลกเลย (แอด BoyAlone99 ล่วงหน้า 3 วัน)';
     }
     if (type === 'warframe_ign') {
-      return 'รางวัลนี้จะส่งผ่านในเกม Warframe — กรุณาเพิ่มชื่อในเกม (IGN) ในโปรไฟล์ก่อนแลกรับ';
+      return 'รางวัลนี้จะส่งผ่านในเกม Warframe — กรอกชื่อในเกม (IGN) ด้านล่างแล้วกดแลกเลย';
     }
-    return "รางวัลนี้จะส่งผ่าน Slap 'em UP! — กรุณาเพิ่ม Slap 'em UP! UID ในโปรไฟล์ก่อนแลกรับ";
+    return "รางวัลนี้จะส่งผ่าน Slap 'em UP! — กรอก UID ด้านล่างแล้วกดแลกเลย";
+  }
+
+  protected contactInputType(type: ContactType): string {
+    return type === 'email' ? 'email' : 'text';
+  }
+
+  protected contactPlaceholder(type: ContactType): string {
+    if (type === 'email') return 'name@example.com';
+    if (type === 'epic_id') return 'Epic Games ID';
+    if (type === 'warframe_ign') return 'ชื่อในเกม Warframe (IGN)';
+    return "Slap 'em UP! UID";
   }
 
   protected toggleAffordable(): void {
@@ -505,19 +523,19 @@ export class Rewards implements OnInit {
         this.profileWarframe.set(profile?.warframe_ign || null);
         this.profileSlapEmUpUid.set(profile?.slap_em_up_uid || null);
         if (reward.contact_type === 'email' && !profile?.email) {
-          this.openContactPrompt(reward.title, 'email');
+          this.openContactPrompt(reward, 'email');
           return;
         }
         if (reward.contact_type === 'epic_id' && !profile?.epic_username) {
-          this.openContactPrompt(reward.title, 'epic_id');
+          this.openContactPrompt(reward, 'epic_id');
           return;
         }
         if (reward.contact_type === 'warframe_ign' && !profile?.warframe_ign) {
-          this.openContactPrompt(reward.title, 'warframe_ign');
+          this.openContactPrompt(reward, 'warframe_ign');
           return;
         }
         if (reward.contact_type === 'slap_em_up_uid' && !profile?.slap_em_up_uid) {
-          this.openContactPrompt(reward.title, 'slap_em_up_uid');
+          this.openContactPrompt(reward, 'slap_em_up_uid');
           return;
         }
       } catch (e) {
@@ -557,22 +575,71 @@ export class Rewards implements OnInit {
     }
   }
 
-  private openContactPrompt(rewardTitle: string, type: ContactType): void {
+  private openContactPrompt(reward: Reward, type: ContactType): void {
     if (this.isBrowser) {
       this.lastFocused = this.document.activeElement as HTMLElement | null;
     }
-    this.contactPrompt.set({ rewardTitle, type });
+    this.contactValue.set('');
+    this.contactError.set(null);
+    this.contactSaving.set(false);
+    this.contactPrompt.set({ reward, rewardTitle: reward.title, type });
+  }
+
+  protected async saveContactAndClaim(): Promise<void> {
+    const prompt = this.contactPrompt();
+    if (!prompt || this.contactSaving()) return;
+    const value = this.contactValue().trim();
+    if (!value) {
+      this.contactError.set(`กรุณากรอก ${this.contactLabel(prompt.type)}`);
+      return;
+    }
+    if (prompt.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+      this.contactError.set('รูปแบบอีเมลไม่ถูกต้อง');
+      return;
+    }
+    const raw = localStorage.getItem('user_profile') || '{}';
+    let userId = '';
+    try {
+      userId = String(JSON.parse(raw).id || '');
+    } catch {
+      userId = '';
+    }
+    if (!userId) {
+      this.contactError.set('ไม่พบข้อมูลผู้ใช้ กรุณาเข้าสู่ระบบใหม่');
+      return;
+    }
+    this.contactSaving.set(true);
+    this.contactError.set(null);
+    try {
+      await this.http
+        .put(`${environment.apiUrl}/users/${encodeURIComponent(userId)}`, {
+          email: prompt.type === 'email' ? value : (this.profileEmail() ?? ''),
+          epic_username: prompt.type === 'epic_id' ? value : (this.profileEpic() ?? ''),
+          warframe_ign: prompt.type === 'warframe_ign' ? value : (this.profileWarframe() ?? ''),
+          slap_em_up_uid:
+            prompt.type === 'slap_em_up_uid' ? value : (this.profileSlapEmUpUid() ?? ''),
+        })
+        .toPromise();
+      if (prompt.type === 'email') this.profileEmail.set(value);
+      else if (prompt.type === 'epic_id') this.profileEpic.set(value);
+      else if (prompt.type === 'warframe_ign') this.profileWarframe.set(value);
+      else this.profileSlapEmUpUid.set(value);
+      this.contactPrompt.set(null);
+      this.contactValue.set('');
+      this.contactSaving.set(false);
+      await this.redeem(prompt.reward);
+    } catch {
+      this.contactError.set('บันทึกข้อมูลไม่สำเร็จ ลองใหม่อีกครั้ง');
+      this.contactSaving.set(false);
+    }
   }
 
   protected closeContactPrompt(): void {
-    if (!this.contactPrompt()) return;
+    if (!this.contactPrompt() || this.contactSaving()) return;
     this.contactPrompt.set(null);
+    this.contactValue.set('');
+    this.contactError.set(null);
     this.lastFocused?.focus();
-  }
-
-  protected gotoProfile(): void {
-    this.contactPrompt.set(null);
-    this.router.navigateByUrl('/profile');
   }
 
   private openDiscordPrompt(rewardTitle: string): void {

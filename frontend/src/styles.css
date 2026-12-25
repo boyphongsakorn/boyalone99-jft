@@ -164,8 +164,23 @@ button {
 }
 .app-dialog-card h2 { font-family: var(--font-hand); font-size: 1.2rem; margin: 0 0 4px; }
 .app-dialog-reward { color: var(--coral); font-size: 0.85rem; font-weight: 600; margin: 0 0 10px; }
-.app-dialog-copy { color: var(--muted); font-size: 0.84rem; line-height: 1.65; margin: 0 0 20px; }
-.app-dialog-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.app-dialog-copy { color: var(--muted); font-size: 0.84rem; line-height: 1.65; margin: 0 0 16px; }
+.app-dialog-form { display: grid; gap: 10px; text-align: left; }
+.app-dialog-label { color: var(--ink-soft); font-size: 0.8rem; font-weight: 600; }
+.app-dialog-input {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font: 0.9rem var(--font-ui);
+  min-height: 44px;
+  padding: 0 12px;
+  width: 100%;
+}
+.app-dialog-input:focus-visible { border-color: var(--teal); outline: 2px solid var(--teal-soft); outline-offset: 1px; }
+.app-dialog-input:disabled { opacity: 0.65; }
+.app-dialog-error { color: var(--coral); font-size: 0.8rem; margin: 0; }
+.app-dialog-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 6px; }
 .app-dialog-btn {
   align-items: center;
   background: transparent;
