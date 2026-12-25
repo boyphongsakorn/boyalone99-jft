@@ -60,10 +60,12 @@ CREATE TABLE IF NOT EXISTS redemption_history (
     redeemed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     status VARCHAR(50) DEFAULT 'processing',
     cost_paid INT NULL,
+    rolled_back_at TIMESTAMP NULL,
     FOREIGN KEY (user_id) REFERENCES users(id),
     FOREIGN KEY (reward_id) REFERENCES rewards(id)
 );
 ALTER TABLE redemption_history ADD COLUMN IF NOT EXISTS cost_paid INT NULL;
+ALTER TABLE redemption_history ADD COLUMN IF NOT EXISTS rolled_back_at TIMESTAMP NULL;
 
 -- Channel-point redemptions already converted to AC (prevents double-spend)
 CREATE TABLE IF NOT EXISTS channel_point_claims (

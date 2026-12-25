@@ -701,6 +701,44 @@
               </div>
             </section>
 
+            <section class="panel" aria-labelledby="rolled-back-history-title">
+              <div class="panel-head">
+                <div>
+                  <h2 id="rolled-back-history-title">รายการแลกที่ย้อนแล้ว <span class="count">{{ formatNumber(rolledBackRedemptions().length) }}</span></h2>
+                  <p class="panel-sub">ประวัติการย้อนรายการแลกรางวัลของผู้ใช้</p>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">เมื่อย้อน</th>
+                      <th scope="col">ผู้ใช้</th>
+                      <th scope="col">รางวัล</th>
+                      <th scope="col" class="num">คืน AC</th>
+                      <th scope="col">สถานะ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of rolledBackRedemptions(); track row.id) {
+                      <tr>
+                        <td>{{ formatDate(row.rolled_back_at || row.redeemed_at) }}</td>
+                        <td>
+                          {{ row.username || 'ไม่ทราบชื่อ' }}
+                          <span class="sub">{{ sensitive(row.user_id) }}</span>
+                        </td>
+                        <td>{{ row.reward_title || '—' }} <span class="sub">#{{ row.id }}</span></td>
+                        <td class="num">{{ formatNumber(row.reward_cost ?? 0) }} AC</td>
+                        <td><span class="badge is-danger">ย้อนรายการแล้ว</span></td>
+                      </tr>
+                    } @empty {
+                      <tr><td colspan="5"><p class="empty">ยังไม่มีรายการย้อนหลัง</p></td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
             <section class="panel" aria-labelledby="sub-history-title">
               <div class="panel-head">
                 <div>

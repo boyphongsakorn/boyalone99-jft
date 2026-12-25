@@ -201,12 +201,13 @@ export class Rewards implements OnInit {
     if (!userId) return;
     try {
       const redemptions = await this.http
-        .get<{ reward_id?: number | string }[]>(
+        .get<{ reward_id?: number | string; status?: string | null }[]>(
           `${environment.apiUrl}/users/${encodeURIComponent(userId)}/redemptions?t=${Date.now()}`,
         )
         .toPromise();
       if (Array.isArray(redemptions)) {
         const ids = redemptions
+          .filter((row) => (row.status || '') !== 'rolled_back')
           .map((row) => Number(row.reward_id))
           .filter((id) => Number.isInteger(id));
         this.claimedIds.set(new Set(ids));

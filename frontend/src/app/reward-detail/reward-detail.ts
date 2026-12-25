@@ -50,6 +50,7 @@ interface ClaimResponse {
 
 interface RedemptionRow {
   readonly reward_id?: number | string;
+  readonly status?: string | null;
 }
 
 interface SettingsResponse {
@@ -321,6 +322,7 @@ export class RewardDetail implements OnInit {
       );
       if (Array.isArray(rows)) {
         const ids = rows
+          .filter((row) => (row.status || '') !== 'rolled_back')
           .map((row) => Number(row.reward_id))
           .filter((id) => Number.isInteger(id));
         this.claimedIds.set(new Set(ids));

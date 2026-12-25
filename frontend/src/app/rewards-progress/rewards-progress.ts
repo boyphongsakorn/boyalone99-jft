@@ -32,6 +32,7 @@ export class RewardsProgress implements OnInit {
     'shipped': 'จัดส่งแล้ว',
     'delivered': 'ได้รับแล้ว',
     'cancelled': 'ยกเลิกแล้ว',
+    'rolled_back': 'ย้อนรายการแล้ว',
     'failed': 'ล้มเหลว',
   };
 

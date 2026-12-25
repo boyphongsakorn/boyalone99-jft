@@ -133,6 +133,7 @@ function effectiveRewardCost(reward) {
     await backfill("ALTER TABLE rewards ADD COLUMN pre_claim_alert_message TEXT NULL");
     await backfill("ALTER TABLE rewards ADD COLUMN require_discord_member TINYINT(1) NOT NULL DEFAULT 0");
     await backfill("ALTER TABLE redemption_history ADD COLUMN cost_paid INT NULL");
+    await backfill("ALTER TABLE redemption_history ADD COLUMN rolled_back_at TIMESTAMP NULL");
     await backfill("ALTER TABLE users ADD COLUMN warframe_ign VARCHAR(255) NULL");
     await backfill("ALTER TABLE users ADD COLUMN slap_em_up_uid VARCHAR(255) NULL");
     await backfill("ALTER TABLE users ADD COLUMN disabled TINYINT(1) NOT NULL DEFAULT 0");
@@ -414,7 +415,10 @@ app.post('/redeem', async (req, res) => {
     if (r.claimable === 0) return res.status(400).json({ error: 'Reward is not claimable' });
     if (Number(r.stock) <= 0) return res.status(400).json({ error: 'Reward is out of stock' });
     if (r.one_per_user === 1 || r.one_per_user === true) {
-      const [dup] = await pool.query('SELECT 1 FROM redemption_history WHERE user_id = ? AND reward_id = ? LIMIT 1', [userId, rid]);
+      const [dup] = await pool.query(
+        "SELECT 1 FROM redemption_history WHERE user_id = ? AND reward_id = ? AND COALESCE(status, '') <> 'rolled_back' LIMIT 1",
+        [userId, rid]
+      );
       if (dup.length > 0) return res.status(400).json({ error: 'Already claimed this reward (one per user)' });
     }
 
@@ -638,10 +642,10 @@ app.get('/users/:userId/redemptions', async (req, res) => {
   try {
     const { userId } = req.params;
     const [rows] = await pool.query(
-      `SELECT h.id, h.reward_id, h.redeemed_at, h.status, r.title AS reward_title, COALESCE(h.cost_paid, r.cost) AS cost, r.contact_type
+      `SELECT h.id, h.reward_id, h.redeemed_at, h.rolled_back_at, h.status, r.title AS reward_title, COALESCE(h.cost_paid, r.cost) AS cost, r.contact_type
        FROM redemption_history h
        LEFT JOIN rewards r ON r.id = h.reward_id
-       WHERE h.user_id = ? ORDER BY h.redeemed_at DESC LIMIT 100`,
+       WHERE h.user_id = ? ORDER BY COALESCE(h.rolled_back_at, h.redeemed_at) DESC LIMIT 100`,
       [userId]
     );
     res.json(rows);
@@ -668,12 +672,17 @@ app.put('/admin/redemptions/:id/status', checkAdminAuth, async (req, res) => {
 // Redemption history
 app.get('/admin/redemptions', checkAdminAuth, async (req, res) => {
   try {
+    const rolledBack = req.query.status === 'rolled_back';
+    const where = rolledBack
+      ? "WHERE h.status = 'rolled_back'"
+      : "WHERE COALESCE(h.status, '') <> 'rolled_back'";
     const [rows] = await pool.query(
-      `SELECT h.id, h.reward_id, h.redeemed_at, u.username, u.id AS user_id, u.email, u.epic_username, u.warframe_ign, u.slap_em_up_uid, r.title AS reward_title, COALESCE(h.cost_paid, r.cost) AS reward_cost, r.contact_type
+      `SELECT h.id, h.reward_id, h.redeemed_at, h.rolled_back_at, h.status, u.username, u.id AS user_id, u.email, u.epic_username, u.warframe_ign, u.slap_em_up_uid, r.title AS reward_title, COALESCE(h.cost_paid, r.cost) AS reward_cost, r.contact_type
        FROM redemption_history h
        LEFT JOIN users u ON u.id = h.user_id
        LEFT JOIN rewards r ON r.id = h.reward_id
-       ORDER BY h.redeemed_at DESC LIMIT 100`
+       ${where}
+       ORDER BY ${rolledBack ? 'h.rolled_back_at' : 'h.redeemed_at'} DESC LIMIT 100`
     );
     res.json(rows);
   } catch (error) {
@@ -844,18 +853,19 @@ app.post('/admin/sub-claims/seed', checkAdminAuth, async (req, res) => {
   res.status(400).json({ error: 'Tenure seeding is deprecated. Rewards are now flat 200 AC monthly.' });
 });
 
-// Rollback a redemption: refund cost, restore stock, delete row + audit entry
+// Rollback a redemption: refund cost, restore stock, keep a rolled_back history row + audit entry
 // POST /admin/redemptions/:id/rollback
 app.post('/admin/redemptions/:id/rollback', checkAdminAuth, async (req, res) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid id' });
     const [rows] = await pool.query(
-      `SELECT h.user_id, h.reward_id, COALESCE(h.cost_paid, r.cost) AS cost, r.title
+      `SELECT h.user_id, h.reward_id, h.status, COALESCE(h.cost_paid, r.cost) AS cost, r.title
        FROM redemption_history h LEFT JOIN rewards r ON r.id = h.reward_id WHERE h.id = ?`,
       [id]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'Redemption not found' });
+    if (rows[0].status === 'rolled_back') return res.status(409).json({ error: 'Already rolled back' });
     const [dup] = await pool.query('SELECT 1 FROM coin_history WHERE reason LIKE ?', [`rollback redeem #${id}%`]);
     if (dup.length > 0) return res.status(409).json({ error: 'Already rolled back' });
     const cost = Number(rows[0].cost || 0);
@@ -868,7 +878,10 @@ app.post('/admin/redemptions/:id/rollback', checkAdminAuth, async (req, res) => 
       ]);
     }
     if (rows[0].reward_id) await pool.query('UPDATE rewards SET stock = stock + 1 WHERE id = ?', [rows[0].reward_id]);
-    await pool.query('DELETE FROM redemption_history WHERE id = ?', [id]);
+    await pool.query(
+      "UPDATE redemption_history SET status = 'rolled_back', rolled_back_at = NOW() WHERE id = ?",
+      [id]
+    );
     const [bal] = await pool.query('SELECT alone_coin FROM users WHERE id = ?', [rows[0].user_id]);
     res.json({ balance: bal[0]?.alone_coin ?? 0, refunded: cost });
   } catch (error) {
@@ -914,10 +927,10 @@ app.get('/users/:id/redemptions', async (req, res) => {
   try {
     const { id } = req.params;
     const [rows] = await pool.query(
-      `SELECT h.id, h.redeemed_at, r.title AS reward_title, COALESCE(h.cost_paid, r.cost) AS cost
+      `SELECT h.id, h.redeemed_at, h.rolled_back_at, h.status, r.title AS reward_title, COALESCE(h.cost_paid, r.cost) AS cost
        FROM redemption_history h
        LEFT JOIN rewards r ON r.id = h.reward_id
-       WHERE h.user_id = ? ORDER BY h.redeemed_at DESC LIMIT 100`,
+       WHERE h.user_id = ? ORDER BY COALESCE(h.rolled_back_at, h.redeemed_at) DESC LIMIT 100`,
       [id]
     );
     res.json(rows);

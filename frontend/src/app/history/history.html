@@ -49,10 +49,10 @@
           } @else {
             <ul class="history-list">
               @for (r of redeems(); track r.id) {
-                <li class="history-row">
+                <li class="history-row" [class.spend]="r.status === 'rolled_back'">
                   <span class="amount">−{{ r.cost ?? '?' }} AC</span>
                   <span class="reason">{{ r.reward_title || 'ของรางวัล' }} <small class="status">({{ getStatus(r.status) }})</small></span>
-                  <small>{{ r.redeemed_at | thaiDate }}</small>
+                  <small>{{ (r.status === 'rolled_back' && r.rolled_back_at ? r.rolled_back_at : r.redeemed_at) | thaiDate }}</small>
                 </li>
               }
             </ul>

@@ -66,8 +66,9 @@ interface RedemptionRow {
   epic_username?: string | null;
   warframe_ign?: string | null;
   slap_em_up_uid?: string | null;
-  status?: RedemptionStatus | null;
+  status?: RedemptionStatus | 'rolled_back' | null;
   redeemed_at?: string | null;
+  rolled_back_at?: string | null;
 }
 
 interface CoinRow {
@@ -209,6 +210,7 @@ export class Admin implements OnInit {
   protected readonly rewards = signal<AdminReward[]>([]);
   protected readonly users = signal<AdminUser[]>([]);
   protected readonly redemptions = signal<RedemptionRow[]>([]);
+  protected readonly rolledBackRedemptions = signal<RedemptionRow[]>([]);
   protected readonly coinHistory = signal<CoinRow[]>([]);
   protected readonly subClaims = signal<SubClaimRow[]>([]);
   protected readonly ssoClients = signal<SsoClient[]>([]);
@@ -538,10 +540,14 @@ export class Admin implements OnInit {
   async refreshAll(): Promise<void> {
     this.loading.set(true);
     try {
-      const [rewards, users, redemptions, coins, settings, subs, sso] = await Promise.all([
+      const [rewards, users, redemptions, rolledBack, coins, settings, subs, sso] = await Promise.all([
         this.http.get<AdminReward[]>(`${environment.apiUrl}/rewards`).toPromise(),
         this.http.get<AdminUser[]>(`${environment.apiUrl}/admin/users`).toPromise(),
         this.http.get<RedemptionRow[]>(`${environment.apiUrl}/admin/redemptions`).toPromise(),
+        this.http
+          .get<RedemptionRow[]>(`${environment.apiUrl}/admin/redemptions?status=rolled_back`)
+          .toPromise()
+          .catch(() => null),
         this.http.get<CoinRow[]>(`${environment.apiUrl}/admin/coin-history`).toPromise(),
         this.http.get<SettingRow[]>(`${environment.apiUrl}/admin/settings`).toPromise(),
         this.http.get<SubClaimRow[]>(`${environment.apiUrl}/admin/sub-claims`).toPromise().catch(() => null),
@@ -550,6 +556,7 @@ export class Admin implements OnInit {
       if (rewards) this.rewards.set(rewards);
       if (users) this.users.set(users);
       if (redemptions) this.redemptions.set(redemptions);
+      if (rolledBack) this.rolledBackRedemptions.set(rolledBack);
       if (coins) this.coinHistory.set(coins);
       if (subs) this.subClaims.set(subs);
       if (sso) this.ssoClients.set(sso);
@@ -1017,12 +1024,17 @@ export class Admin implements OnInit {
 
   private async refreshHistory(): Promise<void> {
     try {
-      const [redemptions, coins, subs] = await Promise.all([
+      const [redemptions, rolledBack, coins, subs] = await Promise.all([
         this.http.get<RedemptionRow[]>(`${environment.apiUrl}/admin/redemptions`).toPromise(),
+        this.http
+          .get<RedemptionRow[]>(`${environment.apiUrl}/admin/redemptions?status=rolled_back`)
+          .toPromise()
+          .catch(() => null),
         this.http.get<CoinRow[]>(`${environment.apiUrl}/admin/coin-history`).toPromise(),
         this.http.get<SubClaimRow[]>(`${environment.apiUrl}/admin/sub-claims`).toPromise().catch(() => null),
       ]);
       if (redemptions) this.redemptions.set(redemptions);
+      if (rolledBack) this.rolledBackRedemptions.set(rolledBack);
       if (coins) this.coinHistory.set(coins);
       if (subs) this.subClaims.set(subs);
       this.pruneHistoryFilters();

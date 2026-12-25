@@ -15,6 +15,7 @@ interface CoinRow {
 interface RedeemRow {
   readonly id: number;
   readonly redeemed_at: string;
+  readonly rolled_back_at?: string | null;
   readonly reward_title: string | null;
   readonly cost: number | null;
   readonly status?: string | null;
@@ -38,6 +39,7 @@ export class History implements OnInit {
     'shipped': 'จัดส่งแล้ว',
     'delivered': 'ได้รับแล้ว',
     'cancelled': 'ยกเลิกแล้ว',
+    'rolled_back': 'ย้อนรายการแล้ว',
     'failed': 'ล้มเหลว',
   };
 
