@@ -51,16 +51,17 @@ export class History implements OnInit {
 
   protected isZeroCoinSpend(row: CoinRow): boolean {
     const amount = Number(row.amount) || 0;
-    const reason = (row.reason || '').toLowerCase();
-    return (
-      amount === 0 &&
-      (reason.startsWith('redeem:') || reason.startsWith('rollback redeem #'))
-    );
+    return amount === 0 && (row.reason || '').toLowerCase().startsWith('redeem:');
+  }
+
+  protected isRollbackRedeem(row: CoinRow): boolean {
+    return (row.reason || '').toLowerCase().startsWith('rollback redeem #');
   }
 
   protected coinAmountLabel(row: CoinRow): string {
     const amount = Number(row.amount) || 0;
     if (this.isZeroCoinSpend(row)) return '-0 AC';
+    if (amount === 0 && this.isRollbackRedeem(row)) return '+0 AC';
     return `${amount > 0 ? '+' : ''}${amount} AC`;
   }
 
