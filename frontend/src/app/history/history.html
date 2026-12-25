@@ -32,7 +32,7 @@
           } @else {
             <ul class="history-list">
               @for (c of coins(); track c.id) {
-                <li class="history-row" [class.spend]="c.amount < 0 || isRollbackRedeem(c)">
+                <li class="history-row" [class.spend]="c.amount < 0 || isZeroCoinSpend(c)">
                   <span class="amount">{{ coinAmountLabel(c) }}</span>
                   <span class="reason">{{ c.reason || '—' }}</span>
                   <small>{{ c.created_at | thaiDate }}</small>
@@ -49,8 +49,8 @@
           } @else {
             <ul class="history-list">
               @for (r of redeems(); track r.id) {
-                <li class="history-row">
-                  <span class="amount">−{{ r.cost ?? '?' }} AC</span>
+                <li class="history-row spend">
+                  <span class="amount">-{{ r.cost ?? '?' }} AC</span>
                   <span class="reason">{{ r.reward_title || 'ของรางวัล' }} <small class="status">({{ getStatus(r.status) }})</small></span>
                   <small>{{ r.redeemed_at | thaiDate }}</small>
                 </li>
