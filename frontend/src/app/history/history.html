@@ -32,8 +32,8 @@
           } @else {
             <ul class="history-list">
               @for (c of coins(); track c.id) {
-                <li class="history-row" [class.spend]="c.amount < 0">
-                  <span class="amount">{{ c.amount > 0 ? '+' : '' }}{{ c.amount }} AC</span>
+                <li class="history-row" [class.spend]="c.amount < 0 || isRollbackRedeem(c)">
+                  <span class="amount">{{ coinAmountLabel(c) }}</span>
                   <span class="reason">{{ c.reason || '—' }}</span>
                   <small>{{ c.created_at | thaiDate }}</small>
                 </li>

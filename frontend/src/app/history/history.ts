@@ -49,6 +49,18 @@ export class History implements OnInit {
     return this.statusMap[status.toLowerCase()] || status;
   }
 
+  protected isRollbackRedeem(row: CoinRow): boolean {
+    return (row.reason || '').toLowerCase().startsWith('rollback redeem #');
+  }
+
+  protected coinAmountLabel(row: CoinRow): string {
+    const amount = Number(row.amount) || 0;
+    if (this.isRollbackRedeem(row) && amount <= 0) {
+      return `-${Math.abs(amount)} AC`;
+    }
+    return `${amount > 0 ? '+' : ''}${amount} AC`;
+  }
+
   async ngOnInit() {
     if (typeof window === 'undefined') return;
     const saved = localStorage.getItem('user_profile');
