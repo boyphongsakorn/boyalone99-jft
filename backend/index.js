@@ -871,12 +871,14 @@ app.post('/admin/redemptions/:id/rollback', checkAdminAuth, async (req, res) => 
     const cost = Number(rows[0].cost || 0);
     if (cost > 0) {
       await pool.query('UPDATE users SET alone_coin = alone_coin + ? WHERE id = ?', [cost, rows[0].user_id]);
-      await pool.query('INSERT INTO coin_history (user_id, amount, reason) VALUES (?, ?, ?)', [
-        rows[0].user_id,
-        cost,
-        `rollback redeem #${id} ${rows[0].title || ''}`.slice(0, 255),
-      ]);
     }
+    // Always record the rollback in coin history, including 0-cost rewards,
+    // so the audit trail and progress/history pages show it.
+    await pool.query('INSERT INTO coin_history (user_id, amount, reason) VALUES (?, ?, ?)', [
+      rows[0].user_id,
+      cost,
+      `rollback redeem #${id} ${rows[0].title || ''}`.slice(0, 255),
+    ]);
     if (rows[0].reward_id) await pool.query('UPDATE rewards SET stock = stock + 1 WHERE id = ?', [rows[0].reward_id]);
     await pool.query(
       "UPDATE redemption_history SET status = 'rolled_back', rolled_back_at = NOW() WHERE id = ?",
