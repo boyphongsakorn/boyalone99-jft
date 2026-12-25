@@ -699,7 +699,6 @@ app.get('/admin/coin-history', checkAdminAuth, async (req, res) => {
       `SELECT h.id, h.amount, h.reason, h.created_at, u.username, u.id AS user_id
        FROM coin_history h
        LEFT JOIN users u ON u.id = h.user_id
-       WHERE NOT (h.amount = 0 AND h.reason LIKE 'rollback redeem #%')
        ORDER BY h.created_at DESC LIMIT 100`
     );
     res.json(rows);
@@ -873,13 +872,14 @@ app.post('/admin/redemptions/:id/rollback', checkAdminAuth, async (req, res) => 
     const cost = Number(rows[0].cost || 0);
     if (cost > 0) {
       await pool.query('UPDATE users SET alone_coin = alone_coin + ? WHERE id = ?', [cost, rows[0].user_id]);
-      // Only record a coin-history entry when AC was actually returned.
-      await pool.query('INSERT INTO coin_history (user_id, amount, reason) VALUES (?, ?, ?)', [
-        rows[0].user_id,
-        cost,
-        `rollback redeem #${id} ${rows[0].title || ''}`.slice(0, 255),
-      ]);
     }
+    // Always record the rollback in coin history, including 0-cost rewards,
+    // so the audit trail and progress/history pages show it.
+    await pool.query('INSERT INTO coin_history (user_id, amount, reason) VALUES (?, ?, ?)', [
+      rows[0].user_id,
+      cost,
+      `rollback redeem #${id} ${rows[0].title || ''}`.slice(0, 255),
+    ]);
     if (rows[0].reward_id) await pool.query('UPDATE rewards SET stock = stock + 1 WHERE id = ?', [rows[0].reward_id]);
     await pool.query(
       "UPDATE redemption_history SET status = 'rolled_back', rolled_back_at = NOW() WHERE id = ?",
@@ -914,9 +914,7 @@ app.get('/users/:id/coin-history', async (req, res) => {
   try {
     const { id } = req.params;
     const [rows] = await pool.query(
-      `SELECT id, amount, reason, created_at FROM coin_history
-       WHERE user_id = ? AND NOT (amount = 0 AND reason LIKE 'rollback redeem #%')
-       ORDER BY created_at DESC LIMIT 100`,
+      'SELECT id, amount, reason, created_at FROM coin_history WHERE user_id = ? ORDER BY created_at DESC LIMIT 100',
       [id]
     );
     res.json(rows);

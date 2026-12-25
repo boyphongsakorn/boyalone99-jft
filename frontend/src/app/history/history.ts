@@ -15,6 +15,7 @@ interface CoinRow {
 interface RedeemRow {
   readonly id: number;
   readonly redeemed_at: string;
+  readonly rolled_back_at?: string | null;
   readonly reward_title: string | null;
   readonly cost: number | null;
   readonly status?: string | null;
@@ -38,6 +39,7 @@ export class History implements OnInit {
     'shipped': 'จัดส่งแล้ว',
     'delivered': 'ได้รับแล้ว',
     'cancelled': 'ยกเลิกแล้ว',
+    'rolled_back': 'ย้อนรายการแล้ว',
     'failed': 'ล้มเหลว',
   };
 
@@ -69,16 +71,9 @@ export class History implements OnInit {
         this.http.get(`${environment.apiUrl}/users/${encodeURIComponent(userId)}/coin-history?${bust}`).toPromise().catch(() => []),
         this.http.get(`${environment.apiUrl}/users/${encodeURIComponent(userId)}/redemptions?${bust}`).toPromise().catch(() => []),
       ]);
-      const coinRows: CoinRow[] = Array.isArray(c) ? c : [];
-      this.coins.set(
-        coinRows.filter(
-          (row) => !(Number(row.amount) === 0 && (row.reason || '').startsWith('rollback redeem #')),
-        ),
-      );
-      const redeemRows: RedeemRow[] = Array.isArray(r) ? r : [];
-      this.redeems.set(
-        redeemRows.filter((row) => (row.status || '').toLowerCase() !== 'rolled_back'),
-      );
+      this.coins.set(Array.isArray(c) ? c : []);
+      const redeems = Array.isArray(r) ? r : [];
+      this.redeems.set(redeems.filter((row) => row.status !== 'rolled_back'));
     } catch {
       this.notice.set('โหลดประวัติไม่สำเร็จ ลองรีเฟรชอีกครั้ง');
     } finally {
