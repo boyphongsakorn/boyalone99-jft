@@ -28,6 +28,10 @@ h1 em { color: #c05d46; font-style: normal; }
 .provider-icon { align-items: center; border: 1px solid currentColor; display: inline-flex; font-size: 1rem; height: 29px; justify-content: center; width: 29px; }
 .arrow { font-size: 1.25rem; margin-left: auto; }
 .status { color: #c05d46; font-size: .78rem; margin: 14px 0 -1px; }
+.google-note { align-items: flex-start; background: #fff8e8; border: 1px solid #ddc98a; border-left: 4px solid #e0b44f; border-radius: 4px; color: #5f5130; display: flex; font-size: .74rem; gap: 10px; line-height: 1.6; margin: 14px 0 0; padding: 10px 12px; }
+.google-note-icon { align-items: center; background: #f3e9c9; border-radius: 50%; color: #8a6a1f; display: inline-flex; flex: 0 0 20px; font: 700 .72rem var(--font-ui, sans-serif); height: 20px; justify-content: center; margin-top: 1px; }
+.google-note p { margin: 0; }
+.google-note strong { color: #4d411f; }
 .terms { color: #969790; font-size: .71rem; line-height: 1.6; margin: 29px 0 0; }
 .terms a { color: var(--ink); text-decoration-color: #e0b44f; text-underline-offset: 3px; }
 .login-footer { align-items: center; border-top: 1px solid var(--line); color: #999b94; display: flex; font-size: .63rem; justify-content: space-between; letter-spacing: .04em; line-height: 1.45; margin-top: 54px; padding-top: 15px; text-transform: uppercase; }
