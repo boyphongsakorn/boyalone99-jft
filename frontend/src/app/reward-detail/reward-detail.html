@@ -17,13 +17,13 @@
         <span
           class="visual-cost"
           [class.is-sale]="discountCost(r) !== null"
-          [attr.aria-label]="
-            discountCost(r) !== null
-              ? 'ราคาลด ' + effectiveCost(r) + ' Alone Coin จากราคาเต็ม ' + r.cost + ' Alone Coin'
-              : 'ราคา ' + r.cost + ' Alone Coin'
-          "
+          [attr.aria-label]="costAriaLabel(r)"
         >
-          <b>{{ effectiveCost(r) | number }}</b> AC
+          @if (effectiveCost(r) <= 0) {
+            <b>ฟรี</b>
+          } @else {
+            <b>{{ effectiveCost(r) | number }}</b> AC
+          }
           @if (discountCost(r) !== null) {
             <s>{{ r.cost | number }} AC</s>
           }

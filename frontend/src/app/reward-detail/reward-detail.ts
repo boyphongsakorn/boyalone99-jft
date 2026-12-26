@@ -136,9 +136,11 @@ export class RewardDetail implements OnInit {
 
   protected readonly shareMessage = computed(() => {
     const reward = this.reward();
-    return reward
-      ? `แลก "${reward.title}" ด้วย ${effectiveRewardCost(reward).toLocaleString()} Alone Coin`
-      : 'BoyAlone99 Community';
+    if (!reward) return 'BoyAlone99 Community';
+    const cost = effectiveRewardCost(reward);
+    return cost <= 0
+      ? `แลก "${reward.title}" ฟรี`
+      : `แลก "${reward.title}" ด้วย ${cost.toLocaleString()} Alone Coin`;
   });
 
   protected readonly twitterHref = computed(
@@ -207,7 +209,11 @@ export class RewardDetail implements OnInit {
 
   private applyMeta(reward: Reward): void {
     const url = `${this.origin}/reward/${reward.id}`;
-    const title = `${reward.title} — แลกด้วย ${effectiveRewardCost(reward).toLocaleString()} Alone Coin`;
+    const cost = effectiveRewardCost(reward);
+    const title =
+      cost <= 0
+        ? `${reward.title} — ฟรี`
+        : `${reward.title} — แลกด้วย ${cost.toLocaleString()} Alone Coin`;
     const description = reward.description;
     const image = `${this.origin}/icon-1.png`;
 
@@ -364,6 +370,15 @@ export class RewardDetail implements OnInit {
 
   protected effectiveCost(reward: Reward): number {
     return effectiveRewardCost(reward);
+  }
+
+  protected costAriaLabel(reward: Reward): string {
+    const cost = this.effectiveCost(reward);
+    const price = cost <= 0 ? 'ฟรี' : `${cost} Alone Coin`;
+    if (this.discountCost(reward) !== null) {
+      return `ราคาลด ${price} จากราคาเต็ม ${reward.cost} Alone Coin`;
+    }
+    return `ราคา ${price}`;
   }
 
   protected shortfall(reward: Reward): number {

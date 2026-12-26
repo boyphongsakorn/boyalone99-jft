@@ -336,6 +336,22 @@ export class Rewards implements OnInit {
     return effectiveRewardCost(reward);
   }
 
+  protected costAriaLabel(reward: Reward): string {
+    const cost = this.effectiveCost(reward);
+    const price = cost <= 0 ? 'ฟรี' : `${cost} Alone Coin`;
+    if (this.discountCost(reward) !== null) {
+      return `ราคาลด ${price} จากราคาเต็ม ${reward.cost} Alone Coin`;
+    }
+    return `ราคา ${price}`;
+  }
+
+  protected claimAriaLabel(reward: Reward): string {
+    const cost = this.effectiveCost(reward);
+    return cost <= 0
+      ? `แลก ${reward.title} ฟรี`
+      : `แลก ${reward.title} ด้วย ${cost} Alone Coin`;
+  }
+
   protected canRedeemNow(reward: Reward): boolean {
     return (
       this.claimEnabled() &&
