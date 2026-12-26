@@ -56,7 +56,6 @@ import { RouterLink } from '@angular/router';
               <li><a href="https://discord.gg/bJzpRzYnR4" target="_blank" rel="noopener noreferrer">Discord Community</a></li>
               <li><a href="https://twitch.tv/BoyAlone99" target="_blank" rel="noopener noreferrer">Twitch</a></li>
               <li><a href="https://youtube.com/@BoyAlone99Gaming" target="_blank" rel="noopener noreferrer">YouTube</a></li>
-              <li><a href="https://x.com/boyalone99" target="_blank" rel="noopener noreferrer">X (Twitter)</a></li>
             </ul>
           </div>
         </div>
