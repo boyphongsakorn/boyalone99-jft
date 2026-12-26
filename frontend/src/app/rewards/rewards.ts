@@ -336,6 +336,10 @@ export class Rewards implements OnInit {
     return effectiveRewardCost(reward);
   }
 
+  protected isFree(reward: Reward): boolean {
+    return this.effectiveCost(reward) <= 0;
+  }
+
   protected costAriaLabel(reward: Reward): string {
     const cost = this.effectiveCost(reward);
     const price = cost <= 0 ? 'ฟรี' : `${cost} Alone Coin`;
@@ -512,7 +516,9 @@ export class Rewards implements OnInit {
     }
 
     if (!this.canRedeemNow(reward)) {
-      this.notice.set('Alone Coin ยังไม่พอสำหรับรางวัลนี้');
+      this.notice.set(
+        this.isFree(reward) ? 'ยังไม่สามารถรับรางวัลนี้ได้' : 'Alone Coin ยังไม่พอสำหรับรางวัลนี้',
+      );
       return;
     }
 

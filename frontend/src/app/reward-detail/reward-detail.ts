@@ -372,6 +372,10 @@ export class RewardDetail implements OnInit {
     return effectiveRewardCost(reward);
   }
 
+  protected isFree(reward: Reward): boolean {
+    return this.effectiveCost(reward) <= 0;
+  }
+
   protected costAriaLabel(reward: Reward): string {
     const cost = this.effectiveCost(reward);
     const price = cost <= 0 ? 'ฟรี' : `${cost} Alone Coin`;
@@ -405,8 +409,8 @@ export class RewardDetail implements OnInit {
       return this.requiresDiscordMember(reward) ? 'เข้าสู่ระบบด้วย Discord' : 'ล็อกอินเพื่อรับ';
     }
     if (!this.claimEnabled()) return 'ยังไม่เปิดให้รับ';
-    if (this.alreadyClaimed(reward)) return 'แลกแล้ว';
-    return 'แลกเลย';
+    if (this.alreadyClaimed(reward)) return this.isFree(reward) ? 'รับแล้ว' : 'แลกแล้ว';
+    return this.isFree(reward) ? 'รับฟรี' : 'แลกเลย';
   }
 
   protected claimAlert(reward: Reward): string {
@@ -579,7 +583,7 @@ export class RewardDetail implements OnInit {
       this.notice.set('ของรางวัลนี้หมดแล้ว');
       return;
     }
-    if (this.balance() < this.effectiveCost(reward)) {
+    if (!this.isFree(reward) && this.balance() < this.effectiveCost(reward)) {
       this.notice.set('Alone Coin ยังไม่พอสำหรับรางวัลนี้');
       return;
     }

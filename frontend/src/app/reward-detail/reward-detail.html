@@ -71,8 +71,16 @@
 
         <section class="claim-panel" aria-labelledby="claim-title">
           <div class="claim-copy">
-            <h2 id="claim-title">แลกด้วย Alone Coin</h2>
-            @if (isLoggedIn()) {
+            <h2 id="claim-title">{{ isFree(r) ? 'รับของรางวัลฟรี' : 'แลกด้วย Alone Coin' }}</h2>
+            @if (isFree(r)) {
+              @if (isLoggedIn()) {
+                <p>ของรางวัลนี้รับได้ฟรี</p>
+              } @else if (requiresDiscordMember(r)) {
+                <p>เข้าสู่ระบบด้วย Discord เพื่อรับของรางวัลฟรี</p>
+              } @else {
+                <p>ล็อกอินเพื่อรับของรางวัลฟรี</p>
+              }
+            } @else if (isLoggedIn()) {
               <p>คุณมี <strong>{{ balance() | number }}</strong> Alone Coin</p>
               @if (balance() < effectiveCost(r)) {
                 <a class="claim-hint" routerLink="/alone-coin">ขาดอีก {{ shortfall(r) | number }} AC · วิธีรับเหรียญ</a>
